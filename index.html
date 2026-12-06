@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLOT 777</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --bg:#0a0a0f; --bg2:#12121c; --bg3:#1a1a2e; --panel:#16213e;
+  --border:#2a2a4a; --gold:#f0c040; --gold2:#c89010; --red:#e03050;
+  --green:#30c060; --cyan:#40d0f0; --purple:#9060f0;
+  --text:#e8e8f0; --muted:#6868a0; --reel-bg:#0d0d1a;
+  font-family:'Hiragino Kaku Gothic Pro','メイリオ',monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center}
+.hidden{display:none!important}
+button{cursor:pointer;border:none;font-family:inherit;transition:opacity .15s,transform .1s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4;cursor:default}
+input{font-family:inherit;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px}
+input:focus{outline:2px solid var(--gold)}
+
+#event-banner{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  background:linear-gradient(90deg,var(--red),var(--purple),var(--red));
+  background-size:200% 100%;animation:banner-scroll 2s linear infinite;
+  color:#fff;font-size:1.1rem;font-weight:700;text-align:center;padding:10px;letter-spacing:.1em;
+}
+@keyframes banner-scroll{0%{background-position:0% 0}100%{background-position:200% 0}}
+
+#auth-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:24px;width:100%;padding:24px}
+.auth-logo{font-size:3rem;font-weight:900;letter-spacing:.15em;color:var(--gold);text-shadow:0 0 40px var(--gold2)}
+.auth-box{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:32px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.auth-tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:4px}
+.auth-tab{flex:1;background:none;color:var(--muted);padding:10px;font-size:.95rem;border-bottom:2px solid transparent}
+.auth-tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+.auth-box label{font-size:.85rem;color:var(--muted)}
+.auth-box input{width:100%}
+.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#000;font-weight:700;padding:12px;border-radius:8px;font-size:1rem;width:100%}
+#auth-msg{font-size:.85rem;text-align:center;min-height:1.2em}
+
+#game-screen{width:100%;max-width:900px;padding:24px 16px}
+.game-header{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.game-logo{font-size:1.6rem;font-weight:900;color:var(--gold);letter-spacing:.1em}
+.balance-display{background:var(--bg2);border:1px solid var(--gold2);border-radius:8px;padding:8px 16px;font-size:1.1rem;font-weight:700;color:var(--gold)}
+.btn-sm{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:6px;font-size:.85rem}
+
+.stats-row{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.stat-box{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px}
+.stat-box .label{font-size:.75rem;color:var(--muted);margin-bottom:2px}
+.stat-box .value{font-size:1rem;font-weight:700;color:var(--cyan)}
+
+.jackpot-display{background:radial-gradient(ellipse at center,#2a0a0a 0%,var(--bg2) 100%);border:1px solid #e03050;border-radius:10px;padding:14px;text-align:center;margin-bottom:20px;box-shadow:0 0 20px rgba(255,64,64,.2)}
+.jackpot-display .jlabel{font-size:.8rem;color:#ff8080;letter-spacing:.15em}
+.jackpot-display .jvalue{font-size:2rem;font-weight:900;color:#ff4040;text-shadow:0 0 20px #ff4040}
+
+.machine-row{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.machine-row label{color:var(--muted);font-size:.9rem}
+.machine-row input[type=number]{width:80px;text-align:center}
+.machine-badge{font-size:.8rem;padding:4px 10px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);color:var(--muted)}
+.machine-badge.high{background:rgba(144,96,240,.2);border-color:var(--purple);color:var(--purple)}
+
+.cabinet{background:linear-gradient(180deg,#1a1030 0%,#0d0a1a 100%);border:2px solid #3a2a60;border-radius:16px;padding:24px;margin-bottom:20px;box-shadow:0 0 40px rgba(144,96,240,.15)}
+.reels{display:flex;gap:16px;justify-content:center;margin-bottom:20px}
+.reel{width:100px;height:120px;background:var(--reel-bg);border:2px solid #2a1a50;border-radius:8px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.reel::before,.reel::after{content:'';position:absolute;left:0;right:0;height:24px;pointer-events:none;z-index:2}
+.reel::before{top:0;background:linear-gradient(to bottom,var(--reel-bg),transparent)}
+.reel::after{bottom:0;background:linear-gradient(to top,var(--reel-bg),transparent)}
+.reel-num{font-size:3.5rem;font-weight:900;color:#fff;text-shadow:0 0 20px rgba(255,255,255,.4);user-select:none}
+.reel.spinning .reel-num{animation:reel-spin .08s linear infinite}
+@keyframes reel-spin{0%{transform:translateY(-8px);opacity:.6}50%{transform:translateY(0);opacity:1}100%{transform:translateY(8px);opacity:.6}}
+.reel.win .reel-num{color:var(--gold);text-shadow:0 0 30px var(--gold)}
+.reel.jackpot .reel-num{color:#ff4040;text-shadow:0 0 40px #ff4040}
+
+.bet-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+.bet-row label{color:var(--muted);font-size:.9rem}
+.bet-row input[type=number]{width:110px;text-align:right}
+.bet-presets{display:flex;gap:6px;flex-wrap:wrap}
+.btn-preset{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:6px 10px;border-radius:6px;font-size:.8rem}
+.btn-preset:hover{border-color:var(--gold);color:var(--gold)}
+
+.spin-btn{display:block;width:100%;margin-top:18px;background:linear-gradient(135deg,#6020e0,#9060f0);color:#fff;font-size:1.3rem;font-weight:900;padding:16px;border-radius:10px;letter-spacing:.15em;box-shadow:0 4px 20px rgba(144,96,240,.4)}
+.spin-btn:not(:disabled):hover{box-shadow:0 6px 30px rgba(144,96,240,.7)}
+.spin-btn.spinning{background:linear-gradient(135deg,#401090,#6030c0);animation:pulse-spin .5s ease-in-out infinite alternate}
+@keyframes pulse-spin{from{box-shadow:0 4px 20px rgba(144,96,240,.4)}to{box-shadow:0 4px 40px rgba(144,96,240,.8)}}
+
+.result-msg{margin-top:14px;text-align:center;font-size:1.1rem;font-weight:700;min-height:1.5em}
+.result-msg.win{color:var(--gold)}
+.result-msg.lose{color:var(--muted)}
+.result-msg.jackpot{color:#ff4040;font-size:1.5rem;animation:jp-glow 1s infinite alternate}
+@keyframes jp-glow{from{text-shadow:0 0 10px #ff4040}to{text-shadow:0 0 40px #ff4040,0 0 80px #ff4040}}
+
+.info-section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px}
+.info-section h3{font-size:.9rem;color:var(--muted);margin-bottom:10px}
+.wc-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.wc-table th{color:var(--muted);font-weight:600;text-align:left;padding:4px 8px}
+.wc-table td{padding:4px 8px;border-top:1px solid var(--border)}
+.wc-table td.mult{color:var(--gold);font-weight:700;text-align:right}
+
+.loan-section{background:var(--panel);border:1px solid #402020;border-radius:10px;padding:16px;margin-bottom:16px}
+.loan-section h3{font-size:.9rem;color:#c06060;margin-bottom:10px}
+.loan-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.loan-row input{width:160px}
+.btn-danger{background:rgba(224,48,80,.15);border:1px solid var(--red);color:var(--red);padding:8px 16px;border-radius:6px;font-size:.9rem}
+.btn-success{background:rgba(48,192,96,.15);border:1px solid var(--green);color:var(--green);padding:8px 16px;border-radius:6px;font-size:.9rem}
+.loan-active-list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.loan-item{background:var(--bg2);border:1px solid #402020;border-radius:6px;padding:8px 12px;display:flex;align-items:center;gap:10px;font-size:.85rem;flex-wrap:wrap}
+.loan-item .timer{font-weight:700}
+.loan-item .timer.urgent{color:var(--red);animation:blink .7s step-end infinite}
+@keyframes blink{50%{opacity:0}}
+
+#jackpot-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:300}
+#jackpot-overlay h1{font-size:3rem;font-weight:900;color:#ff4040;text-shadow:0 0 60px #ff4040;animation:jp-glow 1s infinite alternate;margin-bottom:20px}
+#jackpot-overlay p{font-size:1.3rem;color:var(--gold)}
+#jackpot-overlay button{margin-top:30px;background:var(--gold);color:#000;padding:12px 32px;border-radius:8px;font-weight:700;font-size:1rem}
+
+@media(max-width:600px){
+  .reels{gap:10px}
+  .reel{width:80px;height:100px}
+  .reel-num{font-size:2.8rem}
+}
+</style>
+</head>
+<body>
+
+<div id="event-banner" class="hidden"></div>
+
+<div id="auth-screen">
+  <div class="auth-logo">🎰 SLOT 777</div>
+  <div class="auth-box">
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tab-login"    onclick="switchTab('login')">ログイン</button>
+      <button class="auth-tab"        id="tab-register" onclick="switchTab('register')">新規登録</button>
+    </div>
+    <div id="form-login">
+      <label>ユーザー名</label>
+      <input id="login-username" type="text" placeholder="username">
+      <label>パスワード</label>
+      <input id="login-password" type="password" placeholder="••••••••">
+      <button class="btn-gold" onclick="doLogin()">ログイン</button>
+    </div>
+    <div id="form-register" class="hidden">
+      <label>ユーザー名（重複不可）</label>
+      <input id="reg-username" type="text" placeholder="username">
+      <label>パスワード（8文字以上）</label>
+      <input id="reg-password" type="password" placeholder="••••••••">
+      <button class="btn-gold" onclick="doRegister()">登録</button>
+    </div>
+    <div id="auth-msg"></div>
+  </div>
+  <a href="admin.html" style="color:var(--muted);font-size:.8rem">管理者パネル →</a>
+</div>
+
+<div id="game-screen" class="hidden">
+  <div class="game-header">
+    <div class="game-logo">🎰 SLOT 777</div>
+    <div style="display:flex;gap:12px;align-items:center">
+      <div class="balance-display">💴 <span id="balance-val">0</span> 円</div>
+      <button class="btn-sm" onclick="doLogout()">ログアウト</button>
+    </div>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-box"><div class="label">ユーザー名</div><div class="value" id="stat-name">-</div></div>
+    <div class="stat-box"><div class="label">総獲得</div><div class="value" id="stat-won">-</div></div>
+    <div class="stat-box"><div class="label">総ベット</div><div class="value" id="stat-bet">-</div></div>
+    <div class="stat-box"><div class="label">プレイ回数</div><div class="value" id="stat-plays">-</div></div>
+  </div>
+
+  <div class="jackpot-display">
+    <div class="jlabel">▶ JACKPOT POOL ◀</div>
+    <div class="jvalue">💰 <span id="jackpot-val">0</span> 円</div>
+    <div style="font-size:.75rem;color:#ff8080;margin-top:4px">当選確率 0.001%</div>
+  </div>
+
+  <div class="machine-row">
+    <label>台番号</label>
+    <input type="number" id="machine-id" value="1" min="1" max="99" oninput="onMachineChange()">
+    <span class="machine-badge" id="machine-badge">通常台</span>
+  </div>
+
+  <div class="cabinet">
+    <div class="reels">
+      <div class="reel" id="reel0"><div class="reel-num" id="rnum0">?</div></div>
+      <div class="reel" id="reel1"><div class="reel-num" id="rnum1">?</div></div>
+      <div class="reel" id="reel2"><div class="reel-num" id="rnum2">?</div></div>
+    </div>
+    <div class="bet-row">
+      <label>ベット</label>
+      <input type="number" id="bet-amt" value="10" min="1">
+      <div class="bet-presets">
+        <button class="btn-preset" onclick="setBet(10)">10</button>
+        <button class="btn-preset" onclick="setBet(100)">100</button>
+        <button class="btn-preset" onclick="setBet(1000)">1,000</button>
+        <button class="btn-preset" onclick="setBet(10000)">10,000</button>
+        <button class="btn-preset" onclick="setBetMax()">MAX</button>
+      </div>
+    </div>
+    <button class="spin-btn" id="spin-btn" onclick="doSpin()">🎰 SPIN</button>
+    <div class="result-msg" id="result-msg"></div>
+  </div>
+
+  <div class="info-section">
+    <h3>役一覧</h3>
+    <table class="wc-table">
+      <thead><tr><th>役名</th><th>絵柄</th><th style="text-align:right">倍率</th></tr></thead>
+      <tbody id="wc-body"></tbody>
+    </table>
+  </div>
+
+  <div class="loan-section">
+    <h3>⚠️ 借金（20分以内に利子10%込みで返済 / 超過でプレイデータ全消去・上限1,000億円）</h3>
+    <div class="loan-row">
+      <input type="number" id="loan-amt" placeholder="借入額（円）" min="1">
+      <button class="btn-danger" onclick="doTakeLoan()">借りる</button>
+    </div>
+    <div class="loan-active-list" id="loan-list"></div>
+  </div>
+</div>
+
+<div id="jackpot-overlay" class="hidden">
+  <h1>🎊 JACKPOT!!</h1>
+  <p id="jp-msg"></p>
+  <button onclick="document.getElementById('jackpot-overlay').classList.add('hidden')">閉じる</button>
+</div>
+
+<script>
+const SUPABASE_URL  = 'https://rjxezmjnnjdufpfafrmb.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_InRX-Mac4Mkjy24G0HiuqA_q7OGilUh';
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+let currentUser = null;
+let userData    = null;
+let machines    = {};
+let loans       = [];
+let loanTimers  = {};
+let spinning    = false;
+
+// ── Auth ──
+function switchTab(t) {
+  document.getElementById('tab-login').classList.toggle('active', t==='login');
+  document.getElementById('tab-register').classList.toggle('active', t==='register');
+  document.getElementById('form-login').classList.toggle('hidden', t!=='login');
+  document.getElementById('form-register').classList.toggle('hidden', t!=='register');
+  authMsg('', true);
+}
+function authMsg(m, ok) {
+  const el = document.getElementById('auth-msg');
+  el.textContent = m;
+  el.style.color = ok ? 'var(--green)' : 'var(--red)';
+}
+
+async function doRegister() {
+  const username = document.getElementById('reg-username').value.trim();
+  const password = document.getElementById('reg-password').value;
+  if (!username || !password) return authMsg('すべて入力してください', false);
+  if (password.length < 8)   return authMsg('パスワードは8文字以上', false);
+
+  const { data: existing } = await db.from('users').select('id').eq('username', username).maybeSingle();
+  if (existing) return authMsg('このユーザー名は使用されています', false);
+
+  const fakeEmail = `${username}@slot.local`;
+  const { error } = await db.auth.signUp({
+    email: fakeEmail, password,
+    options: { data: { username } }
+  });
+  if (error) return authMsg(error.message, false);
+  authMsg('登録成功！ログインしてください', true);
+  switchTab('login');
+}
+
+async function doLogin() {
+  const username = document.getElementById('login-username').value.trim();
+  const password = document.getElementById('login-password').value;
+  if (!username || !password) return authMsg('すべて入力してください', false);
+  const fakeEmail = `${username}@slot.local`;
+  const { data, error } = await db.auth.signInWithPassword({ email: fakeEmail, password });
+  if (error) return authMsg('ユーザー名またはパスワードが違います', false);
+  currentUser = data.user;
+  await enterGame();
+}
+
+async function doLogout() {
+  await db.auth.signOut();
+  currentUser = null; userData = null;
+  clearAllLoanTimers();
+  document.getElementById('auth-screen').classList.remove('hidden');
+  document.getElementById('game-screen').classList.add('hidden');
+}
+
+// ── Game ──
+async function enterGame() {
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('game-screen').classList.remove('hidden');
+  await Promise.all([loadUserData(), loadMachines(), loadWinConds(), loadJackpot(), loadLoans()]);
+  checkEvent();
+  setInterval(loadJackpot, 10000);
+  setInterval(checkEvent, 15000);
+}
+
+async function loadUserData() {
+  const { data } = await db.from('users').select('*').eq('id', currentUser.id).single();
+  userData = data;
+  updateUI();
+}
+function updateUI() {
+  if (!userData) return;
+  document.getElementById('balance-val').textContent = fmt(userData.balance);
+  document.getElementById('stat-name').textContent   = userData.username;
+  document.getElementById('stat-won').textContent    = fmt(userData.total_won) + '円';
+  document.getElementById('stat-bet').textContent    = fmt(userData.total_bet) + '円';
+  document.getElementById('stat-plays').textContent  = userData.play_count + '回';
+}
+
+async function loadWinConds() {
+  const { data } = await db.from('win_conditions').select('*').order('sort_order');
+  document.getElementById('wc-body').innerHTML = (data||[]).map(w => {
+    const s = [w.sym0, w.sym1, w.sym2].map(x => x ?? '?').join(' - ');
+    const m = w.multiplier == 0 ? 'JACKPOT' : w.multiplier + '倍';
+    return `<tr><td>${w.label}</td><td>${s}</td><td class="mult">${m}</td></tr>`;
+  }).join('');
+}
+
+async function loadMachines() {
+  const { data } = await db.from('machines').select('*');
+  machines = {};
+  (data||[]).forEach(m => { machines[m.id] = m; });
+  onMachineChange();
+}
+function onMachineChange() {
+  const id = parseInt(document.getElementById('machine-id').value);
+  const m  = machines[id];
+  const badge = document.getElementById('machine-badge');
+  if (m && m.is_high_setting) {
+    badge.textContent = '⭐ 高設定台'; badge.className = 'machine-badge high';
+  } else {
+    badge.textContent = '通常台'; badge.className = 'machine-badge';
+  }
+}
+
+async function loadJackpot() {
+  const { data } = await db.from('jackpot').select('pool').eq('id',1).single();
+  if (data) document.getElementById('jackpot-val').textContent = fmt(data.pool);
+}
+
+async function loadLoans() {
+  const { data } = await db.from('loans').select('*')
+    .eq('user_id', currentUser.id).eq('repaid', false);
+  loans = data || [];
+  renderLoans();
+}
+
+// ── Spin ──
+function setBet(n) { document.getElementById('bet-amt').value = n; }
+function setBetMax() { if (userData) document.getElementById('bet-amt').value = userData.balance; }
+
+async function doSpin() {
+  if (spinning) return;
+  const machineId = parseInt(document.getElementById('machine-id').value);
+  const bet = parseInt(document.getElementById('bet-amt').value);
+  if (!bet || bet < 1)              return showResult('ベット額を入力してください', 'lose');
+  if (machineId < 1 || machineId > 99) return showResult('台番号は1〜99です', 'lose');
+
+  spinning = true;
+  const btn = document.getElementById('spin-btn');
+  btn.disabled = true; btn.classList.add('spinning'); btn.textContent = '…回転中…';
+  for (let i=0;i<3;i++) {
+    document.getElementById('reel'+i).classList.add('spinning');
+    document.getElementById('reel'+i).classList.remove('win','jackpot');
+  }
+  showResult('', '');
+
+  const { data, error } = await db.rpc('do_spin', { p_machine_id: machineId, p_bet: bet });
+
+  if (error) {
+    btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
+    for (let i=0;i<3;i++) document.getElementById('reel'+i).classList.remove('spinning');
+    spinning = false;
+    return showResult('エラー: ' + error.message, 'lose');
+  }
+  if (data?.error) {
+    btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
+    for (let i=0;i<3;i++) document.getElementById('reel'+i).classList.remove('spinning');
+    spinning = false;
+    if (data.error === 'loan_overdue_data_wiped') alert('借金返済期限超過！プレイデータが消去されました。');
+    else if (data.error === 'insufficient_funds') showResult('所持金が足りません', 'lose');
+    else showResult('エラー: ' + data.error, 'lose');
+    await loadUserData(); return;
+  }
+
+  const res  = data.result;
+  const win  = data.win_amount;
+  const isJP = data.jackpot_hit;
+
+  // 左から1秒ずつ順番に停止
+  for (let i = 0; i < 3; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    const reel = document.getElementById('reel'+i);
+    const num  = document.getElementById('rnum'+i);
+    reel.classList.remove('spinning');
+    num.textContent = res[i];
+    if (isJP)       reel.classList.add('jackpot');
+    else if (win>0) reel.classList.add('win');
+  }
+
+  btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
+  spinning = false;
+
+  if (isJP) {
+    showResult('🎊 JACKPOT !! ' + fmt(win) + '円獲得！！', 'jackpot');
+    document.getElementById('jackpot-overlay').classList.remove('hidden');
+    document.getElementById('jp-msg').textContent = `おめでとうございます！ ${fmt(win)}円を獲得しました！`;
+  } else if (win > 0) {
+    showResult('🎉 当たり！ ' + fmt(win) + '円獲得！', 'win');
+  } else {
+    showResult('ハズレ', 'lose');
+  }
+  await loadUserData(); await loadJackpot();
+}
+function showResult(msg, cls) {
+  const el = document.getElementById('result-msg');
+  el.textContent = msg; el.className = 'result-msg ' + cls;
+}
+
+// ── Loans ──
+async function doTakeLoan() {
+  const amt = parseInt(document.getElementById('loan-amt').value);
+  if (!amt || amt < 1) return alert('金額を入力してください');
+  const { data, error } = await db.rpc('take_loan', { p_amount: amt });
+  if (error) return alert('借入失敗: ' + error.message);
+  if (data?.error) return alert('借入失敗: ' + data.error);
+  await loadUserData(); await loadLoans();
+}
+async function doRepayLoan(loanId) {
+  const { data, error } = await db.rpc('repay_loan', { p_loan_id: loanId });
+  if (error) return alert('返済失敗: ' + error.message);
+  if (data?.error === 'loan_overdue_data_wiped') alert('期限超過！データが消去されました。');
+  else if (data?.error === 'insufficient_funds') alert('所持金が足りません');
+  await loadUserData(); await loadLoans();
+}
+function clearAllLoanTimers() { Object.values(loanTimers).forEach(clearInterval); loanTimers = {}; }
+function renderLoans() {
+  clearAllLoanTimers();
+  const list = document.getElementById('loan-list');
+  if (!loans.length) { list.innerHTML = '<span style="color:var(--muted);font-size:.8rem">借金なし</span>'; return; }
+  list.innerHTML = loans.map(l => {
+    const repay = Math.ceil(l.amount * 1.1);
+    return `<div class="loan-item" id="loan-item-${l.id}">
+      <span>借入: ${fmt(l.amount)}円</span>
+      <span>返済額: ${fmt(repay)}円</span>
+      <span class="timer" id="timer-${l.id}">--:--</span>
+      <button class="btn-success" onclick="doRepayLoan('${l.id}')">返済</button>
+    </div>`;
+  }).join('');
+  loans.forEach(l => {
+    const due = new Date(l.due_at);
+    function tick() {
+      const rem = due - Date.now();
+      const el  = document.getElementById('timer-' + l.id);
+      if (!el) return;
+      if (rem <= 0) { el.textContent='期限切れ！'; el.className='timer urgent'; return; }
+      const m = Math.floor(rem/60000);
+      const s = Math.floor((rem%60000)/1000);
+      el.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+      el.className = 'timer' + (rem<60000?' urgent':'');
+    }
+    tick();
+    loanTimers[l.id] = setInterval(tick, 1000);
+  });
+}
+
+// ── Events ──
+async function checkEvent() {
+  const { data } = await db.from('events').select('*')
+    .lte('starts_at', new Date().toISOString())
+    .gte('ends_at',   new Date().toISOString())
+    .order('created_at', { ascending: false }).limit(1);
+  const banner = document.getElementById('event-banner');
+  if (data && data.length) {
+    banner.textContent = '🎉 ' + data[0].label + ' 🎉';
+    banner.classList.remove('hidden');
+    document.body.style.paddingTop = '44px';
+  } else {
+    banner.classList.add('hidden');
+    document.body.style.paddingTop = '';
+  }
+}
+
+function fmt(n) { return Number(n).toLocaleString('ja-JP'); }
+
+// セッション復元
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (data.session) { currentUser = data.session.user; await enterGame(); }
+})();
+</script>
+</body>
+</html>
