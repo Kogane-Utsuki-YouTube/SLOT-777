@@ -508,11 +508,15 @@ function toBigInt(n) {
   } catch { return 0n; }
 }
 
-// BigInt対応フォーマット（垓・那由他レベルの数値も正確に表示）
+// BigInt対応フォーマット（toLocaleStringは大きな数値で崩れるため手動で3桁区切り）
 function fmt(n) {
   if (n === null || n === undefined) return '0';
   try {
-    return toBigInt(n).toLocaleString('ja-JP');
+    const s = String(toBigInt(n));
+    const neg = s.startsWith('-');
+    const digits = neg ? s.slice(1) : s;
+    const result = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return neg ? '-' + result : result;
   } catch {
     return String(n);
   }
