@@ -349,8 +349,10 @@ function onMachineChange() {
 }
 
 async function loadJackpot() {
-  const { data } = await db.from('jackpot').select('pool').eq('id',1).single();
-  if (data) document.getElementById('jackpot-val').textContent = fmt(data.pool);
+  const { data } = await db.rpc('get_jackpot_pool');
+  if (data !== null && data !== undefined) {
+    document.getElementById('jackpot-val').textContent = fmt(data);
+  }
 }
 
 async function loadLoans() {
