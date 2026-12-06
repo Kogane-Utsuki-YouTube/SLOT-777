@@ -302,8 +302,15 @@ async function enterGame() {
 }
 
 async function loadUserData() {
-  const { data } = await db.from('users').select('*').eq('id', currentUser.id).single();
-  userData = data;
+  // NUMERICの大きな値をテキストで受け取るRPCを使用（JS Number精度回避）
+  const { data, error } = await db.rpc('get_user_data');
+  if (error || !data) {
+    // フォールバック: 通常のselect
+    const { data: d2 } = await db.from('users').select('*').eq('id', currentUser.id).single();
+    userData = d2;
+  } else {
+    userData = data;
+  }
   updateUI();
 }
 function updateUI() {
