@@ -355,14 +355,15 @@ async function loadLoans() {
 
 // ── Spin ──
 function setBet(n) { document.getElementById('bet-amt').value = n; }
-function setBetMax() { if (userData) document.getElementById('bet-amt').value = userData.balance; }
+function setBetMax() { if (userData) document.getElementById('bet-amt').value = String(userData.balance).split('.')[0]; }
 
 async function doSpin() {
   if (spinning) return;
   const machineId = parseInt(document.getElementById('machine-id').value);
-  const bet = parseInt(document.getElementById('bet-amt').value);
-  if (!bet || bet < 1)              return showResult('ベット額を入力してください', 'lose');
+  const betStr = document.getElementById('bet-amt').value.trim();
+  if (!betStr || betStr === '0')       return showResult('ベット額を入力してください', 'lose');
   if (machineId < 1 || machineId > 99) return showResult('台番号は1〜99です', 'lose');
+  const bet = betStr; // 文字列のままRPCへ渡す（精度保持）
 
   spinning = true;
   const btn = document.getElementById('spin-btn');
@@ -402,18 +403,19 @@ async function doSpin() {
     const num  = document.getElementById('rnum'+i);
     reel.classList.remove('spinning');
     num.textContent = res[i];
-    if (isJP)       reel.classList.add('jackpot');
-    else if (win>0) reel.classList.add('win');
+    if (isJP)                     reel.classList.add('jackpot');
+    else if (BigInt(String(win).split('.')[0] || '0') > 0n) reel.classList.add('win');
   }
 
   btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
   spinning = false;
 
+  const winBI = BigInt(String(win).split('.')[0] || '0');
   if (isJP) {
     showResult('🎊 JACKPOT !! ' + fmt(win) + '円獲得！！', 'jackpot');
     document.getElementById('jackpot-overlay').classList.remove('hidden');
     document.getElementById('jp-msg').textContent = `おめでとうございます！ ${fmt(win)}円を獲得しました！`;
-  } else if (win > 0) {
+  } else if (winBI > 0n) {
     showResult('🎉 当たり！ ' + fmt(win) + '円獲得！', 'win');
   } else {
     showResult('ハズレ', 'lose');
@@ -427,9 +429,10 @@ function showResult(msg, cls) {
 
 // ── Loans ──
 async function doTakeLoan() {
-  const amt = parseInt(document.getElementById('loan-amt').value);
-  if (!amt || amt < 1) return alert('金額を入力してください');
-  const { data, error } = await db.rpc('take_loan', { p_amount: amt });
+  const amtStr = document.getElementById('loan-amt').value.trim();
+  if (!amtStr || amtStr === '0') return alert('金額を入力してください');
+  // 大きな数値を文字列のままRPCに渡す
+  const { data, error } = await db.rpc('take_loan', { p_amount: amtStr });
   if (error) return alert('借入失敗: ' + error.message);
   if (data?.error) return alert('借入失敗: ' + data.error);
   await loadUserData(); await loadLoans();
@@ -489,7 +492,27 @@ async function checkEvent() {
   }
 }
 
-function fmt(n) { return Number(n).toLocaleString('ja-JP'); }
+// BigInt対応フォーマット（垓・那由他レベルの数値も正確に表示）
+function fmt(n) {
+  if (n === null || n === undefined) return '0';
+  try {
+    // 文字列として受け取りBigIntで処理
+    const bi = BigInt(typeof n === 'string' ? n.split('.')[0] : Math.floor(Number(n)));
+    return bi.toLocaleString('ja-JP');
+  } catch {
+    return String(n);
+  }
+}
+
+// BigInt対応の加算（表示用）
+function bigAdd(a, b) {
+  try {
+    const toBI = x => BigInt(typeof x === 'string' ? x.split('.')[0] : Math.floor(Number(x)));
+    return String(toBI(a) + toBI(b));
+  } catch {
+    return String(Number(a) + Number(b));
+  }
+}
 
 // セッション復元
 (async () => {
