@@ -410,14 +410,14 @@ async function doSpin() {
     const num  = document.getElementById('rnum'+i);
     reel.classList.remove('spinning');
     num.textContent = res[i];
-    if (isJP)                     reel.classList.add('jackpot');
-    else if (BigInt(String(win).split('.')[0] || '0') > 0n) reel.classList.add('win');
+    if (isJP)                        reel.classList.add('jackpot');
+    else if (toBigInt(win) > 0n)     reel.classList.add('win');
   }
 
   btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
   spinning = false;
 
-  const winBI = BigInt(String(win).split('.')[0] || '0');
+  const winBI = toBigInt(win);
   if (isJP) {
     showResult('🎊 JACKPOT !! ' + fmt(win) + '円獲得！！', 'jackpot');
     document.getElementById('jackpot-overlay').classList.remove('hidden');
@@ -499,25 +499,22 @@ async function checkEvent() {
   }
 }
 
+// 任意の値をBigIntに安全変換
+function toBigInt(n) {
+  if (n === null || n === undefined) return 0n;
+  try {
+    const s = String(n).split('.')[0].replace(/[^0-9\-]/g, '');
+    return s ? BigInt(s) : 0n;
+  } catch { return 0n; }
+}
+
 // BigInt対応フォーマット（垓・那由他レベルの数値も正確に表示）
 function fmt(n) {
   if (n === null || n === undefined) return '0';
   try {
-    // 文字列として受け取りBigIntで処理
-    const bi = BigInt(typeof n === 'string' ? n.split('.')[0] : Math.floor(Number(n)));
-    return bi.toLocaleString('ja-JP');
+    return toBigInt(n).toLocaleString('ja-JP');
   } catch {
     return String(n);
-  }
-}
-
-// BigInt対応の加算（表示用）
-function bigAdd(a, b) {
-  try {
-    const toBI = x => BigInt(typeof x === 'string' ? x.split('.')[0] : Math.floor(Number(x)));
-    return String(toBI(a) + toBI(b));
-  } catch {
-    return String(Number(a) + Number(b));
   }
 }
 
