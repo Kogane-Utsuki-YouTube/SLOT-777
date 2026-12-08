@@ -3,245 +3,227 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>管理パネル — SLOT 777</title>
+<title>SLOT 777</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{
-  --bg:#08080f;--bg2:#10101a;--panel:#141420;--border:#252535;
-  --gold:#f0c040;--gold2:#c89010;--red:#e03050;--green:#30c060;
-  --cyan:#40d0f0;--purple:#9060f0;--text:#e8e8f0;--muted:#6060a0;
+:root {
+  --bg:#0a0a0f; --bg2:#12121c; --bg3:#1a1a2e; --panel:#16213e;
+  --border:#2a2a4a; --gold:#f0c040; --gold2:#c89010; --red:#e03050;
+  --green:#30c060; --cyan:#40d0f0; --purple:#9060f0;
+  --text:#e8e8f0; --muted:#6868a0; --reel-bg:#0d0d1a;
   font-family:'Hiragino Kaku Gothic Pro','メイリオ',monospace;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);min-height:100vh}
-button{cursor:pointer;border:none;font-family:inherit;transition:opacity .15s}
-button:disabled{opacity:.4;cursor:default}
-input,select{font-family:inherit;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:7px 11px}
-input:focus,select:focus{outline:2px solid var(--gold)}
+body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center}
 .hidden{display:none!important}
+button{cursor:pointer;border:none;font-family:inherit;transition:opacity .15s,transform .1s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4;cursor:default}
+input{font-family:inherit;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px}
+input:focus{outline:2px solid var(--gold)}
 
-#admin-auth{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:20px;padding:24px}
-.admin-logo{font-size:1.5rem;font-weight:900;color:var(--red);letter-spacing:.1em}
-.auth-box{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:28px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
-.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#000;font-weight:700;padding:11px;border-radius:7px;font-size:.95rem;width:100%}
+#event-banner{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  background:linear-gradient(90deg,var(--red),var(--purple),var(--red));
+  background-size:200% 100%;animation:banner-scroll 2s linear infinite;
+  color:#fff;font-size:1.1rem;font-weight:700;text-align:center;padding:10px;letter-spacing:.1em;
+}
+@keyframes banner-scroll{0%{background-position:0% 0}100%{background-position:200% 0}}
 
-#admin-screen{display:flex;min-height:100vh}
-.sidebar{width:200px;min-height:100vh;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;gap:4px;padding:16px 8px;flex-shrink:0}
-.sidebar h2{font-size:.75rem;color:var(--muted);padding:8px 10px 4px}
-.nav-btn{background:none;color:var(--muted);text-align:left;padding:9px 12px;border-radius:7px;font-size:.9rem;width:100%}
-.nav-btn:hover{background:var(--bg2);color:var(--text)}
-.nav-btn.active{background:rgba(144,96,240,.2);color:var(--purple);font-weight:700}
-.sidebar-footer{margin-top:auto}
+#auth-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:24px;width:100%;padding:24px}
+.auth-logo{font-size:3rem;font-weight:900;letter-spacing:.15em;color:var(--gold);text-shadow:0 0 40px var(--gold2)}
+.auth-box{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:32px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.auth-tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:4px}
+.auth-tab{flex:1;background:none;color:var(--muted);padding:10px;font-size:.95rem;border-bottom:2px solid transparent}
+.auth-tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+.auth-box label{font-size:.85rem;color:var(--muted)}
+.auth-box input{width:100%}
+.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#000;font-weight:700;padding:12px;border-radius:8px;font-size:1rem;width:100%}
+#auth-msg{font-size:.85rem;text-align:center;min-height:1.2em}
 
-.main{flex:1;padding:24px;overflow-y:auto}
-.main h1{font-size:1.3rem;font-weight:900;color:var(--gold);margin-bottom:20px}
+#game-screen{width:100%;max-width:900px;padding:24px 16px}
+.game-header{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.game-logo{font-size:1.6rem;font-weight:900;color:var(--gold);letter-spacing:.1em}
+.balance-display{background:var(--bg2);border:1px solid var(--gold2);border-radius:8px;padding:8px 16px;font-size:.95rem;font-weight:700;color:var(--gold);max-width:340px;word-break:break-all;line-height:1.4}
+.btn-sm{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:6px;font-size:.85rem}
 
-.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:20px;margin-bottom:16px}
-.card h3{font-size:.9rem;color:var(--muted);margin-bottom:14px}
+.stats-row{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.stat-box{flex:1;min-width:140px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px;overflow:hidden}
+.stat-box .label{font-size:.75rem;color:var(--muted);margin-bottom:2px}
+.stat-box .value{font-size:.85rem;font-weight:700;color:var(--cyan);word-break:break-all;line-height:1.5}
 
-.btn-primary{background:rgba(144,96,240,.2);border:1px solid var(--purple);color:var(--purple);padding:7px 16px;border-radius:6px;font-size:.88rem}
-.btn-primary:hover{background:rgba(144,96,240,.4)}
-.btn-danger{background:rgba(224,48,80,.15);border:1px solid var(--red);color:var(--red);padding:7px 16px;border-radius:6px;font-size:.88rem}
-.btn-danger:hover{background:rgba(224,48,80,.3)}
-.btn-success{background:rgba(48,192,96,.15);border:1px solid var(--green);color:var(--green);padding:7px 16px;border-radius:6px;font-size:.88rem}
-.btn-success:hover{background:rgba(48,192,96,.3)}
-.btn-sm{padding:5px 10px;font-size:.8rem;border-radius:5px}
+.jackpot-display{background:radial-gradient(ellipse at center,#2a0a0a 0%,var(--bg2) 100%);border:1px solid #e03050;border-radius:10px;padding:14px;text-align:center;margin-bottom:20px;box-shadow:0 0 20px rgba(255,64,64,.2)}
+.jackpot-display .jlabel{font-size:.8rem;color:#ff8080;letter-spacing:.15em}
+.jackpot-display .jvalue{font-size:1.4rem;font-weight:900;color:#ff4040;text-shadow:0 0 20px #ff4040;word-break:break-all;line-height:1.5}
 
-.table-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:.85rem}
-th{color:var(--muted);font-weight:600;text-align:left;padding:6px 10px;border-bottom:1px solid var(--border)}
-td{padding:7px 10px;border-bottom:1px solid rgba(37,37,53,.7);vertical-align:middle}
-tr:hover td{background:rgba(255,255,255,.02)}
+.machine-row{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.machine-row label{color:var(--muted);font-size:.9rem}
+.machine-row input[type=number]{width:80px;text-align:center}
+.machine-badge{font-size:.8rem;padding:4px 10px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);color:var(--muted)}
+.machine-badge.high{background:rgba(144,96,240,.2);border-color:var(--purple);color:var(--purple)}
 
-.form-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.form-row label{color:var(--muted);font-size:.85rem;white-space:nowrap}
+.cabinet{background:linear-gradient(180deg,#1a1030 0%,#0d0a1a 100%);border:2px solid #3a2a60;border-radius:16px;padding:24px;margin-bottom:20px;box-shadow:0 0 40px rgba(144,96,240,.15)}
+.reels{display:flex;gap:16px;justify-content:center;margin-bottom:20px}
+.reel{width:100px;height:120px;background:var(--reel-bg);border:2px solid #2a1a50;border-radius:8px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.reel::before,.reel::after{content:'';position:absolute;left:0;right:0;height:24px;pointer-events:none;z-index:2}
+.reel::before{top:0;background:linear-gradient(to bottom,var(--reel-bg),transparent)}
+.reel::after{bottom:0;background:linear-gradient(to top,var(--reel-bg),transparent)}
+.reel-num{font-size:3.5rem;font-weight:900;color:#fff;text-shadow:0 0 20px rgba(255,255,255,.4);user-select:none}
+.reel.spinning .reel-num{animation:reel-spin .08s linear infinite}
+@keyframes reel-spin{0%{transform:translateY(-8px);opacity:.6}50%{transform:translateY(0);opacity:1}100%{transform:translateY(8px);opacity:.6}}
+.reel.win .reel-num{color:var(--gold);text-shadow:0 0 30px var(--gold)}
+.reel.jackpot .reel-num{color:#ff4040;text-shadow:0 0 40px #ff4040}
 
-.stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:16px}
-.stat-c{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;overflow:hidden}
-.stat-c .l{font-size:.75rem;color:var(--muted)}
-.stat-c .v{font-size:.85rem;font-weight:700;color:var(--cyan);margin-top:2px;word-break:break-all;line-height:1.5}
+.bet-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+.bet-row label{color:var(--muted);font-size:.9rem}
+.bet-row input[type=number]{width:110px;text-align:right}
+.bet-presets{display:flex;gap:6px;flex-wrap:wrap}
+.btn-preset{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:6px 10px;border-radius:6px;font-size:.8rem}
+.btn-preset:hover{border-color:var(--gold);color:var(--gold)}
 
-.event-dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block;margin-right:6px;animation:blink .7s step-end infinite}
+.spin-btn{display:block;width:100%;margin-top:18px;background:linear-gradient(135deg,#6020e0,#9060f0);color:#fff;font-size:1.3rem;font-weight:900;padding:16px;border-radius:10px;letter-spacing:.15em;box-shadow:0 4px 20px rgba(144,96,240,.4)}
+.spin-btn:not(:disabled):hover{box-shadow:0 6px 30px rgba(144,96,240,.7)}
+.spin-btn.spinning{background:linear-gradient(135deg,#401090,#6030c0);animation:pulse-spin .5s ease-in-out infinite alternate}
+@keyframes pulse-spin{from{box-shadow:0 4px 20px rgba(144,96,240,.4)}to{box-shadow:0 4px 40px rgba(144,96,240,.8)}}
+
+.result-msg{margin-top:14px;text-align:center;font-size:1.1rem;font-weight:700;min-height:1.5em}
+.result-msg.win{color:var(--gold)}
+.result-msg.lose{color:var(--muted)}
+.result-msg.jackpot{color:#ff4040;font-size:1.5rem;animation:jp-glow 1s infinite alternate}
+@keyframes jp-glow{from{text-shadow:0 0 10px #ff4040}to{text-shadow:0 0 40px #ff4040,0 0 80px #ff4040}}
+
+.info-section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px}
+.info-section h3{font-size:.9rem;color:var(--muted);margin-bottom:10px}
+.wc-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.wc-table th{color:var(--muted);font-weight:600;text-align:left;padding:4px 8px}
+.wc-table td{padding:4px 8px;border-top:1px solid var(--border)}
+.wc-table td.mult{color:var(--gold);font-weight:700;text-align:right}
+
+.loan-section{background:var(--panel);border:1px solid #402020;border-radius:10px;padding:16px;margin-bottom:16px}
+.loan-section h3{font-size:.9rem;color:#c06060;margin-bottom:10px}
+.loan-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.loan-row input{width:160px}
+.btn-danger{background:rgba(224,48,80,.15);border:1px solid var(--red);color:var(--red);padding:8px 16px;border-radius:6px;font-size:.9rem}
+.btn-success{background:rgba(48,192,96,.15);border:1px solid var(--green);color:var(--green);padding:8px 16px;border-radius:6px;font-size:.9rem}
+.loan-active-list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.loan-item{background:var(--bg2);border:1px solid #402020;border-radius:6px;padding:8px 12px;display:flex;align-items:center;gap:10px;font-size:.85rem;flex-wrap:wrap}
+.loan-item .timer{font-weight:700}
+.loan-item .timer.urgent{color:var(--red);animation:blink .7s step-end infinite}
 @keyframes blink{50%{opacity:0}}
-.ok{color:var(--green)}.err{color:var(--red)}
 
-.machine-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}
-.m-cell{background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:6px;text-align:center;font-size:.8rem;cursor:pointer;transition:border-color .15s}
-.m-cell:hover{border-color:var(--purple)}
-.m-cell.high{border-color:var(--gold);background:rgba(240,192,64,.08)}
-.m-cell .mn{font-weight:700}
-.m-cell .mt{font-size:.7rem;color:var(--muted)}
-.m-cell.high .mt{color:var(--gold)}
+#jackpot-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:300}
+#jackpot-overlay h1{font-size:3rem;font-weight:900;color:#ff4040;text-shadow:0 0 60px #ff4040;animation:jp-glow 1s infinite alternate;margin-bottom:20px}
+#jackpot-overlay p{font-size:1.3rem;color:var(--gold)}
+#jackpot-overlay button{margin-top:30px;background:var(--gold);color:#000;padding:12px 32px;border-radius:8px;font-weight:700;font-size:1rem}
+
+@media(max-width:600px){
+  .reels{gap:10px}
+  .reel{width:80px;height:100px}
+  .reel-num{font-size:2.8rem}
+}
 </style>
 </head>
 <body>
 
-<div id="admin-auth">
-  <div class="admin-logo">🔐 管理者パネル — SLOT 777</div>
+<div id="event-banner" class="hidden"></div>
+
+<div id="auth-screen">
+  <div class="auth-logo">🎰 SLOT 777</div>
   <div class="auth-box">
-    <label>ユーザー名</label>
-    <input id="a-username" type="text" placeholder="管理者ユーザー名">
-    <label>パスワード</label>
-    <input id="a-password" type="password" placeholder="••••••••">
-    <button class="btn-gold" onclick="adminLogin()">ログイン</button>
-    <div id="admin-auth-msg" style="font-size:.85rem;color:var(--red);text-align:center;min-height:1.2em"></div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tab-login"    onclick="switchTab('login')">ログイン</button>
+      <button class="auth-tab"        id="tab-register" onclick="switchTab('register')">新規登録</button>
+    </div>
+    <div id="form-login">
+      <label>ユーザー名</label>
+      <input id="login-username" type="text" placeholder="username">
+      <label>パスワード</label>
+      <input id="login-password" type="password" placeholder="••••••••">
+      <button class="btn-gold" onclick="doLogin()">ログイン</button>
+    </div>
+    <div id="form-register" class="hidden">
+      <label>ユーザー名（重複不可）</label>
+      <input id="reg-username" type="text" placeholder="username">
+      <label>パスワード（8文字以上）</label>
+      <input id="reg-password" type="password" placeholder="••••••••">
+      <button class="btn-gold" onclick="doRegister()">登録</button>
+    </div>
+    <div id="auth-msg"></div>
   </div>
-  <a href="index.html" style="color:var(--muted);font-size:.8rem">← プレイヤー画面へ</a>
+  <a href="admin.html" style="color:var(--muted);font-size:.8rem">管理者パネル →</a>
 </div>
 
-<div id="admin-screen" class="hidden">
-  <nav class="sidebar">
-    <h2>管理メニュー</h2>
-    <button class="nav-btn active" onclick="showTab('dashboard')">📊 ダッシュボード</button>
-    <button class="nav-btn" onclick="showTab('users')">👥 ユーザー管理</button>
-    <button class="nav-btn" onclick="showTab('machines')">🎰 台設定</button>
-    <button class="nav-btn" onclick="showTab('winconds')">📋 役条件</button>
-    <button class="nav-btn" onclick="showTab('events')">⚡ イベント</button>
-    <button class="nav-btn" onclick="showTab('settings')">⚙️ 全体設定</button>
-    <div class="sidebar-footer">
-      <button class="nav-btn" onclick="adminLogout()" style="color:var(--red)">ログアウト</button>
+<div id="game-screen" class="hidden">
+  <div class="game-header">
+    <div class="game-logo">🎰 SLOT 777</div>
+    <div style="display:flex;gap:12px;align-items:center">
+      <div class="balance-display">💴 <span id="balance-val">0</span> 円</div>
+      <button class="btn-sm" onclick="doLogout()">ログアウト</button>
     </div>
-  </nav>
-  <main class="main">
+  </div>
 
-    <div id="tab-dashboard">
-      <h1>📊 ダッシュボード</h1>
-      <div class="stat-grid" id="dash-stats"></div>
-      <div class="card"><h3>アクティブイベント</h3><div id="dash-event">イベントなし</div></div>
+  <div class="stats-row">
+    <div class="stat-box"><div class="label">ユーザー名</div><div class="value" id="stat-name">-</div></div>
+    <div class="stat-box"><div class="label">総獲得</div><div class="value" id="stat-won">-</div></div>
+    <div class="stat-box"><div class="label">総ベット</div><div class="value" id="stat-bet">-</div></div>
+    <div class="stat-box"><div class="label">プレイ回数</div><div class="value" id="stat-plays">-</div></div>
+  </div>
+
+  <div class="jackpot-display">
+    <div class="jlabel">▶ JACKPOT POOL ◀</div>
+    <div class="jvalue">💰 <span id="jackpot-val">0</span> 円</div>
+    <div style="font-size:.75rem;color:#ff8080;margin-top:4px">当選確率 0.001%</div>
+  </div>
+
+  <div class="machine-row">
+    <label>台番号</label>
+    <input type="number" id="machine-id" value="1" min="1" max="99" oninput="onMachineChange()">
+    <span class="machine-badge" id="machine-badge">通常台</span>
+  </div>
+
+  <div class="cabinet">
+    <div class="reels">
+      <div class="reel" id="reel0"><div class="reel-num" id="rnum0">?</div></div>
+      <div class="reel" id="reel1"><div class="reel-num" id="rnum1">?</div></div>
+      <div class="reel" id="reel2"><div class="reel-num" id="rnum2">?</div></div>
     </div>
-
-    <div id="tab-users" class="hidden">
-      <h1>👥 ユーザー管理</h1>
-      <div class="card">
-        <div style="display:flex;gap:10px;margin-bottom:12px">
-          <input id="user-search" placeholder="ユーザー名で検索…" oninput="filterUsers()" style="flex:1">
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>ユーザー名</th><th>残高</th><th>総獲得</th><th>総ベット</th><th>プレイ回数</th><th>操作</th></tr></thead>
-            <tbody id="user-tbody"></tbody>
-          </table>
-        </div>
+    <div class="bet-row">
+      <label>ベット</label>
+      <input type="number" id="bet-amt" value="10" min="1">
+      <div class="bet-presets">
+        <button class="btn-preset" onclick="setBet(10)">10</button>
+        <button class="btn-preset" onclick="setBet(100)">100</button>
+        <button class="btn-preset" onclick="setBet(1000)">1,000</button>
+        <button class="btn-preset" onclick="setBet(10000)">10,000</button>
+        <button class="btn-preset" onclick="setBetMax()">MAX</button>
       </div>
     </div>
+    <button class="spin-btn" id="spin-btn" onclick="doSpin()">🎰 SPIN</button>
+    <div class="result-msg" id="result-msg"></div>
+  </div>
 
-    <div id="tab-machines" class="hidden">
-      <h1>🎰 台設定</h1>
-      <div class="card">
-        <h3>台をクリックして高設定/通常を切り替え（金色 = 高設定台）</h3>
-        <div class="machine-grid" id="machine-grid"></div>
-        <div style="margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-          <label style="color:var(--muted);font-size:.85rem">高設定台 還元率</label>
-          <input id="high-rate" type="number" step="0.001" min="0" max="1" style="width:100px">
-          <label style="color:var(--muted);font-size:.85rem">通常台 還元率</label>
-          <input id="norm-rate" type="number" step="0.001" min="0" max="1" style="width:100px">
-          <label style="color:var(--muted);font-size:.85rem">高設定台 確率倍率</label>
-          <input id="high-prob" type="number" step="0.1" min="1" value="2" style="width:80px">
-          <button class="btn-primary" onclick="saveRates()">保存</button>
-        </div>
-        <div id="machine-msg" style="font-size:.85rem;margin-top:8px"></div>
-      </div>
+  <div class="info-section">
+    <h3>役一覧</h3>
+    <table class="wc-table">
+      <thead><tr><th>役名</th><th>絵柄</th><th style="text-align:right">倍率</th></tr></thead>
+      <tbody id="wc-body"></tbody>
+    </table>
+  </div>
+
+  <div class="loan-section">
+    <h3>⚠️ 借金（20分以内に利子10%込みで返済 / 超過でプレイデータ全消去・上限1,000億円）</h3>
+    <div class="loan-row">
+      <input type="number" id="loan-amt" placeholder="借入額（円）" min="1">
+      <button class="btn-danger" onclick="doTakeLoan()">借りる</button>
     </div>
+    <div class="loan-active-list" id="loan-list"></div>
+  </div>
+</div>
 
-    <div id="tab-winconds" class="hidden">
-      <h1>📋 役条件管理</h1>
-      <div class="card">
-        <h3>役条件一覧（絵柄: 1〜9、空=何でもOK）</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>役名</th><th>絵柄1</th><th>絵柄2</th><th>絵柄3</th><th>倍率</th><th>追加倍率</th><th>順序</th><th>操作</th></tr></thead>
-            <tbody id="wc-tbody"></tbody>
-          </table>
-        </div>
-        <div style="margin-top:14px;border-top:1px solid var(--border);padding-top:14px">
-          <h3>新規追加</h3>
-          <div class="form-row">
-            <label>役名</label><input id="new-label" placeholder="例: トリプル7" style="flex:1">
-            <label>倍率</label><input id="new-mult" type="number" placeholder="10" style="width:80px">
-            <label>追加倍率</label><input id="new-bonus" type="number" value="1" step="0.1" placeholder="1" style="width:80px">
-          </div>
-          <div class="form-row">
-            <label>絵柄1</label><input id="new-s0" type="number" min="1" max="9" placeholder="空=任意" style="width:80px">
-            <label>絵柄2</label><input id="new-s1" type="number" min="1" max="9" placeholder="空=任意" style="width:80px">
-            <label>絵柄3</label><input id="new-s2" type="number" min="1" max="9" placeholder="空=任意" style="width:80px">
-            <label>順序</label><input id="new-ord" type="number" value="10" style="width:70px">
-            <button class="btn-primary" onclick="addWinCond()">追加</button>
-          </div>
-          <div id="wc-msg" style="font-size:.85rem"></div>
-        </div>
-      </div>
-    </div>
-
-    <div id="tab-events" class="hidden">
-      <h1>⚡ イベント管理</h1>
-      <div class="card">
-        <h3>新規イベント発生</h3>
-        <div class="form-row">
-          <label>イベント名</label>
-          <input id="ev-label" placeholder="倍率激高イベント！" style="flex:1">
-        </div>
-        <div class="form-row">
-          <label>倍率オーバーライド</label>
-          <input id="ev-mult" type="number" step="0.1" placeholder="例: 10" style="width:100px">
-          <label>還元率オーバーライド</label>
-          <input id="ev-rate" type="number" step="0.001" min="0" max="1" placeholder="例: 0.99" style="width:100px">
-          <label>持続（分）</label>
-          <input id="ev-dur" type="number" value="5" min="1" style="width:70px">
-          <button class="btn-primary" onclick="createSlotEvent()">イベント発生！</button>
-        </div>
-        <div id="ev-msg" style="font-size:.85rem"></div>
-      </div>
-      <div class="card">
-        <h3>イベント履歴</h3>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>イベント名</th><th>倍率</th><th>還元率</th><th>開始</th><th>終了</th><th>状態</th></tr></thead>
-            <tbody id="ev-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div id="tab-settings" class="hidden">
-      <h1>⚙️ 全体設定</h1>
-      <div class="card">
-        <h3>設定値</h3>
-        <div id="settings-form"></div>
-        <button class="btn-primary" style="margin-top:14px" onclick="saveSettings()">保存</button>
-        <div id="settings-msg" style="font-size:.85rem;margin-top:8px"></div>
-      </div>
-    </div>
-
-    <!-- ユーザー編集モーダル -->
-    <div id="user-edit-modal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:200">
-      <div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:28px;width:90%;max-width:420px">
-        <h2 style="margin-bottom:16px;font-size:1rem">ユーザー編集: <span id="edit-uname"></span></h2>
-        <input type="hidden" id="edit-uid">
-        <div class="form-row"><label>残高</label><input id="edit-balance" type="number" style="flex:1"></div>
-        <div class="form-row">
-          <label>管理者</label>
-          <select id="edit-admin" style="flex:1">
-            <option value="false">いいえ</option>
-            <option value="true">はい</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label>借金免除</label>
-          <button class="btn-danger btn-sm" onclick="forgiveLoans()">全借金免除</button>
-        </div>
-        <div class="form-row">
-          <label>データリセット</label>
-          <button class="btn-danger btn-sm" onclick="resetUserData()">プレイデータ消去</button>
-        </div>
-        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
-          <button class="btn-primary" onclick="saveUserEdit()">保存</button>
-          <button style="background:var(--bg2);border:1px solid var(--border);color:var(--muted);padding:7px 14px;border-radius:6px" onclick="closeUserEdit()">キャンセル</button>
-        </div>
-        <div id="edit-msg" style="font-size:.85rem;margin-top:8px"></div>
-      </div>
-    </div>
-
-  </main>
+<div id="jackpot-overlay" class="hidden">
+  <h1>🎊 JACKPOT!!</h1>
+  <p id="jp-msg"></p>
+  <button onclick="document.getElementById('jackpot-overlay').classList.add('hidden')">閉じる</button>
 </div>
 
 <script>
@@ -250,309 +232,286 @@ const SUPABASE_ANON = 'sb_publishable_InRX-Mac4Mkjy24G0HiuqA_q7OGilUh';
 const { createClient } = supabase;
 const db = createClient(SUPABASE_URL, SUPABASE_ANON);
 
-let adminUser = null;
-let allUsers  = [];
-let allMachines = [];
-let winCondsData = [];
+let currentUser = null;
+let userData    = null;
+let machines    = {};
+let loans       = [];
+let loanTimers  = {};
+let spinning    = false;
 
 // ── Auth ──
-async function adminLogin() {
-  const username = document.getElementById('a-username').value.trim();
-  const password = document.getElementById('a-password').value;
-  if (!username || !password) return;
+function switchTab(t) {
+  document.getElementById('tab-login').classList.toggle('active', t==='login');
+  document.getElementById('tab-register').classList.toggle('active', t==='register');
+  document.getElementById('form-login').classList.toggle('hidden', t!=='login');
+  document.getElementById('form-register').classList.toggle('hidden', t!=='register');
+  authMsg('', true);
+}
+function authMsg(m, ok) {
+  const el = document.getElementById('auth-msg');
+  el.textContent = m;
+  el.style.color = ok ? 'var(--green)' : 'var(--red)';
+}
+
+async function doRegister() {
+  const username = document.getElementById('reg-username').value.trim();
+  const password = document.getElementById('reg-password').value;
+  if (!username || !password) return authMsg('すべて入力してください', false);
+  if (password.length < 8)   return authMsg('パスワードは8文字以上', false);
+
+  const { data: existing } = await db.from('users').select('id').eq('username', username).maybeSingle();
+  if (existing) return authMsg('このユーザー名は使用されています', false);
+
   const fakeEmail = `${username}@slot.local`;
+  const { error } = await db.auth.signUp({
+    email: fakeEmail, password,
+    options: { data: { username } }
+  });
+  if (error) return authMsg(error.message, false);
+  authMsg('登録成功！ログインしてください', true);
+  switchTab('login');
+}
 
+async function doLogin() {
+  const username = document.getElementById('login-username').value.trim();
+  const password = document.getElementById('login-password').value;
+  if (!username || !password) return authMsg('すべて入力してください', false);
+  const fakeEmail = `${username}@slot.local`;
   const { data, error } = await db.auth.signInWithPassword({ email: fakeEmail, password });
-  if (error) return setElMsg('admin-auth-msg', 'ログイン失敗: ' + error.message, false);
-
-  await new Promise(r => setTimeout(r, 300));
-
-  const { data: sd } = await db.auth.getSession();
-  if (!sd?.session) return setElMsg('admin-auth-msg', 'セッション取得失敗', false);
-
-  const { data: adminRow, error: ae } = await db.from('admins')
-    .select('user_id').eq('user_id', sd.session.user.id).maybeSingle();
-  if (ae)        return setElMsg('admin-auth-msg', 'DBエラー: ' + ae.message, false);
-  if (!adminRow) { await db.auth.signOut(); return setElMsg('admin-auth-msg', '管理者権限がありません', false); }
-
-  adminUser = sd.session.user;
-  document.getElementById('admin-auth').classList.add('hidden');
-  document.getElementById('admin-screen').classList.remove('hidden');
-  await loadAll();
-}
-async function adminLogout() { await db.auth.signOut(); location.reload(); }
-
-// ── Tab ──
-const TAB_KEYS = {dashboard:'ダッシュ',users:'ユーザー',machines:'台',winconds:'役',events:'イベント',settings:'全体'};
-function showTab(t) {
-  Object.keys(TAB_KEYS).forEach(id => document.getElementById('tab-'+id).classList.toggle('hidden', id!==t));
-  document.querySelectorAll('.nav-btn').forEach(b => {
-    b.classList.toggle('active', b.textContent.trim().includes(TAB_KEYS[t]||''));
-  });
+  if (error) return authMsg('ユーザー名またはパスワードが違います', false);
+  currentUser = data.user;
+  await enterGame();
 }
 
-async function loadAll() {
-  await Promise.all([loadDashboard(), loadUsers(), loadMachines(), loadWinConds(), loadEvents(), loadSettings()]);
+async function doLogout() {
+  await db.auth.signOut();
+  currentUser = null; userData = null;
+  clearAllLoanTimers();
+  document.getElementById('auth-screen').classList.remove('hidden');
+  document.getElementById('game-screen').classList.add('hidden');
 }
 
-// ── Dashboard ──
-async function loadDashboard() {
-  const { data: d } = await db.rpc('get_dashboard_stats');
-  const stats = [
-    ['ユーザー数',    (d?.user_count  || 0) + '人'],
-    ['総残高',        fmt(d?.total_balance || 0) + '円'],
-    ['総獲得',        fmt(d?.total_won     || 0) + '円'],
-    ['総ベット',      fmt(d?.total_bet     || 0) + '円'],
-    ['総プレイ',      (d?.total_plays || 0) + '回'],
-    ['ジャックポット', fmt(d?.jackpot_pool  || 0) + '円'],
-    ['未返済借金',    fmt(d?.total_loans   || 0) + '円'],
-  ];
-  document.getElementById('dash-stats').innerHTML = stats
-    .map(([l,v]) => `<div class="stat-c"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
-
-  const { data: ev } = await db.from('events')
-    .select('*')
-    .lte('starts_at', new Date().toISOString())
-    .gte('ends_at',   new Date().toISOString())
-    .limit(1);
-  const evEl = document.getElementById('dash-event');
-  evEl.innerHTML = (ev && ev.length)
-    ? `<span class="event-dot"></span><strong>${esc(ev[0].label)}</strong>　終了: ${new Date(ev[0].ends_at).toLocaleTimeString('ja-JP')}`
-    : 'アクティブなイベントなし';
+// ── Game ──
+async function enterGame() {
+  document.getElementById('auth-screen').classList.add('hidden');
+  document.getElementById('game-screen').classList.remove('hidden');
+  await Promise.all([loadUserData(), loadMachines(), loadWinConds(), loadJackpot(), loadLoans()]);
+  checkEvent();
+  setInterval(loadJackpot, 10000);
+  setInterval(checkEvent, 15000);
 }
 
-// ── Users ──
-async function loadUsers() {
-  const { data, error } = await db.rpc('get_all_users');
-  if (error) { console.error('get_all_users失敗:', error); return; }
-  try {
-    allUsers = typeof data === 'string' ? JSON.parse(data) : (Array.isArray(data) ? data : []);
-  } catch(e) { console.error('JSON parse失敗:', e); allUsers = []; }
-  renderUsers(allUsers);
-}
-function filterUsers() {
-  const q = document.getElementById('user-search').value.toLowerCase();
-  renderUsers(allUsers.filter(u => u.username.toLowerCase().includes(q)));
-}
-function renderUsers(users) {
-  document.getElementById('user-tbody').innerHTML = users.map(u => `
-    <tr>
-      <td><strong>${esc(u.username)}</strong></td>
-      <td style="word-break:break-all;max-width:160px">${fmt(u.balance)}円</td>
-      <td style="word-break:break-all;max-width:160px">${fmt(u.total_won)}円</td>
-      <td style="word-break:break-all;max-width:160px">${fmt(u.total_bet)}円</td>
-      <td>${u.play_count}回</td>
-      <td><button class="btn-primary btn-sm" onclick="openUserEdit('${u.id}')">編集</button></td>
-    </tr>`).join('');
-}
-async function openUserEdit(uid) {
-  const u = allUsers.find(x => x.id === uid);
-  if (!u) return;
-  document.getElementById('edit-uid').value = uid;
-  document.getElementById('edit-uname').textContent = u.username;
-  document.getElementById('edit-balance').value = u.balance;
-  document.getElementById('edit-msg').textContent = '';
-
-  // adminsテーブルを参照して管理者フラグを正確に反映
-  const { data: adminRow } = await db.from('admins')
-    .select('user_id').eq('user_id', uid).maybeSingle();
-  document.getElementById('edit-admin').value = adminRow ? 'true' : 'false';
-
-  document.getElementById('user-edit-modal').classList.remove('hidden');
-}
-function closeUserEdit() { document.getElementById('user-edit-modal').classList.add('hidden'); }
-async function saveUserEdit() {
-  const uid      = document.getElementById('edit-uid').value;
-  const balanceStr = document.getElementById('edit-balance').value.trim();
-  const isAdmin  = document.getElementById('edit-admin').value === 'true';
-  // balanceはRPC経由で更新（文字列のまま渡してNumber精度損失を回避）
-  const { error } = await db.rpc('admin_set_balance', { p_user_id: uid, p_balance: balanceStr });
-  if (error) return setElMsg('edit-msg', '保存失敗: '+error.message, false);
-  // adminsテーブル更新
-  if (isAdmin) {
-    await db.from('admins').upsert({ user_id: uid });
-  } else {
-    await db.from('admins').delete().eq('user_id', uid);
+async function loadUserData() {
+  const { data, error } = await db.rpc('get_user_data');
+  if (error || !data) {
+    console.error('get_user_data失敗:', error);
+    return;
   }
-  setElMsg('edit-msg', '保存しました', true);
-  await loadUsers(); await loadDashboard();
+  // RPCがTEXTで返すのでJSON.parseで解析（数値は文字列のまま保持）
+  try {
+    userData = typeof data === 'string' ? JSON.parse(data) : data;
+  } catch(e) {
+    console.error('JSON parse失敗:', e, data);
+    return;
+  }
+  updateUI();
 }
-async function forgiveLoans() {
-  const uid = document.getElementById('edit-uid').value;
-  const { error } = await db.from('loans').delete().eq('user_id', uid).eq('repaid', false);
-  setElMsg('edit-msg', error ? '免除失敗' : '借金を全額免除しました', !error);
-}
-async function resetUserData() {
-  if (!confirm('プレイデータを消去します。よろしいですか？')) return;
-  const uid = document.getElementById('edit-uid').value;
-  const { error } = await db.from('users').update({balance:0,total_won:0,total_bet:0,play_count:0}).eq('id',uid);
-  if (!error) await db.from('loans').delete().eq('user_id',uid);
-  setElMsg('edit-msg', error ? 'リセット失敗' : 'データを消去しました', !error);
-  await loadUsers(); await loadDashboard();
-}
-
-// ── Machines ──
-async function loadMachines() {
-  const { data } = await db.from('machines').select('*').order('id');
-  allMachines = data || [];
-  renderMachineGrid();
-  const { data: s } = await db.from('settings').select('*')
-    .in('key',['high_setting_return_rate','normal_return_rate']);
-  (s||[]).forEach(r => {
-    if (r.key==='high_setting_return_rate') document.getElementById('high-rate').value = r.value;
-    if (r.key==='normal_return_rate')       document.getElementById('norm-rate').value = r.value;
-  });
-  // 高設定台の確率倍率を取得
-  const { data: hm } = await db.from('machines').select('prob_multiplier').eq('is_high_setting',true).limit(1).single();
-  if (hm) document.getElementById('high-prob').value = hm.prob_multiplier;
-}
-function renderMachineGrid() {
-  document.getElementById('machine-grid').innerHTML = allMachines.map(m => `
-    <div class="m-cell ${m.is_high_setting?'high':''}" onclick="toggleMachine(${m.id})">
-      <div class="mn">${m.id}</div>
-      <div class="mt">${m.is_high_setting?'高設定':'通常'}</div>
-    </div>`).join('');
-}
-async function toggleMachine(id) {
-  const m = allMachines.find(x => x.id===id);
-  if (!m) return;
-  await db.from('machines').update({is_high_setting:!m.is_high_setting}).eq('id',id);
-  await loadMachines();
-}
-async function saveRates() {
-  const high     = parseFloat(document.getElementById('high-rate').value);
-  const norm     = parseFloat(document.getElementById('norm-rate').value);
-  const highProb = parseFloat(document.getElementById('high-prob').value) || 2;
-  await db.from('settings').upsert([
-    {key:'high_setting_return_rate', value:String(high)},
-    {key:'normal_return_rate',       value:String(norm)},
-  ]);
-  await db.from('machines').update({return_rate:norm, prob_multiplier:1}).eq('is_high_setting',false);
-  await db.from('machines').update({return_rate:high, prob_multiplier:highProb}).eq('is_high_setting',true);
-  setElMsg('machine-msg', '設定を保存しました', true);
+function updateUI() {
+  if (!userData) return;
+  document.getElementById('balance-val').textContent = fmt(userData.balance);
+  document.getElementById('stat-name').textContent   = userData.username;
+  document.getElementById('stat-won').textContent    = fmt(userData.total_won) + '円';
+  document.getElementById('stat-bet').textContent    = fmt(userData.total_bet) + '円';
+  document.getElementById('stat-plays').textContent  = userData.play_count + '回';
 }
 
-// ── Win Conditions ──
 async function loadWinConds() {
   const { data } = await db.from('win_conditions').select('*').order('sort_order');
-  winCondsData = data || [];
-  renderWinConds();
+  document.getElementById('wc-body').innerHTML = (data||[]).map(w => {
+    const s = [w.sym0, w.sym1, w.sym2].map(x => x ?? '?').join(' - ');
+    const base = w.multiplier == 0 ? 'JACKPOT' : w.multiplier + '倍';
+    const bonus = (w.bonus_multiplier && w.bonus_multiplier != 1)
+      ? ` <span style="color:var(--purple);font-size:.8em">(×${w.bonus_multiplier})</span>` : '';
+    const total = (w.multiplier > 0 && w.bonus_multiplier && w.bonus_multiplier != 1)
+      ? ` <span style="color:var(--green);font-size:.8em">= ${w.multiplier * w.bonus_multiplier}倍</span>` : '';
+    return `<tr><td>${w.label}</td><td>${s}</td><td class="mult">${base}${bonus}${total}</td></tr>`;
+  }).join('');
 }
-function renderWinConds() {
-  document.getElementById('wc-tbody').innerHTML = winCondsData.map(w => `
-    <tr>
-      <td>${esc(w.label)}</td>
-      <td><input type="number" value="${w.sym0??''}" min="1" max="9" style="width:60px" id="ws0-${w.id}"></td>
-      <td><input type="number" value="${w.sym1??''}" min="1" max="9" style="width:60px" id="ws1-${w.id}"></td>
-      <td><input type="number" value="${w.sym2??''}" min="1" max="9" style="width:60px" id="ws2-${w.id}"></td>
-      <td><input type="number" value="${w.multiplier}" step="0.5" style="width:80px" id="wm-${w.id}"></td>
-      <td><input type="number" value="${w.bonus_multiplier??1}" step="0.1" style="width:80px" id="wb-${w.id}"></td>
-      <td><input type="number" value="${w.sort_order}" style="width:60px" id="wo-${w.id}"></td>
-      <td style="display:flex;gap:6px">
-        <button class="btn-primary btn-sm" onclick="saveWC('${w.id}')">保存</button>
-        <button class="btn-danger btn-sm"  onclick="deleteWC('${w.id}')">削除</button>
-      </td>
-    </tr>`).join('');
+
+async function loadMachines() {
+  const { data } = await db.from('machines').select('*');
+  machines = {};
+  (data||[]).forEach(m => { machines[m.id] = m; });
+  onMachineChange();
 }
-function gv(id) { const e=document.getElementById(id); return e?e.value.trim():''; }
-async function saveWC(id) {
-  const payload = {
-    sym0: gv('ws0-'+id) ? parseInt(gv('ws0-'+id)) : null,
-    sym1: gv('ws1-'+id) ? parseInt(gv('ws1-'+id)) : null,
-    sym2: gv('ws2-'+id) ? parseInt(gv('ws2-'+id)) : null,
-    multiplier:       parseFloat(gv('wm-'+id)),
-    bonus_multiplier: parseFloat(gv('wb-'+id)) || 1,
-    sort_order:       parseInt(gv('wo-'+id)),
-  };
-  const { error } = await db.from('win_conditions').update(payload).eq('id',id);
-  setElMsg('wc-msg', error?'保存失敗':'保存しました', !error);
-  if (!error) await loadWinConds();
-}
-async function deleteWC(id) {
-  if (!confirm('削除しますか？')) return;
-  await db.from('win_conditions').delete().eq('id',id);
-  await loadWinConds();
-}
-async function addWinCond() {
-  const label = document.getElementById('new-label').value.trim();
-  const mult  = parseFloat(document.getElementById('new-mult').value);
-  if (!label || isNaN(mult)) return setElMsg('wc-msg','役名と倍率は必須です',false);
-  const payload = {
-    label, multiplier: mult,
-    bonus_multiplier: parseFloat(document.getElementById('new-bonus').value) || 1,
-    sort_order: parseInt(document.getElementById('new-ord').value)||10,
-    sym0: document.getElementById('new-s0').value ? parseInt(document.getElementById('new-s0').value) : null,
-    sym1: document.getElementById('new-s1').value ? parseInt(document.getElementById('new-s1').value) : null,
-    sym2: document.getElementById('new-s2').value ? parseInt(document.getElementById('new-s2').value) : null,
-  };
-  const { error } = await db.from('win_conditions').insert(payload);
-  setElMsg('wc-msg', error?'追加失敗: '+error.message:'追加しました', !error);
-  if (!error) {
-    ['new-label','new-mult','new-s0','new-s1','new-s2'].forEach(id=>document.getElementById(id).value='');
-    await loadWinConds();
+function onMachineChange() {
+  const id = parseInt(document.getElementById('machine-id').value);
+  const m  = machines[id];
+  const badge = document.getElementById('machine-badge');
+  if (m && m.is_high_setting) {
+    const prob = m.prob_multiplier && m.prob_multiplier != 1 ? ` 確率×${m.prob_multiplier}` : '';
+    badge.textContent = `⭐ 高設定台${prob}`;
+    badge.className = 'machine-badge high';
+  } else {
+    badge.textContent = '通常台';
+    badge.className = 'machine-badge';
   }
+}
+
+async function loadJackpot() {
+  const { data } = await db.rpc('get_jackpot_pool');
+  if (data !== null && data !== undefined) {
+    document.getElementById('jackpot-val').textContent = fmt(data);
+  }
+}
+
+async function loadLoans() {
+  const { data } = await db.from('loans').select('*')
+    .eq('user_id', currentUser.id).eq('repaid', false);
+  loans = data || [];
+  renderLoans();
+}
+
+// ── Spin ──
+function setBet(n) { document.getElementById('bet-amt').value = n; }
+function setBetMax() { if (userData) document.getElementById('bet-amt').value = String(userData.balance).split('.')[0]; }
+
+async function doSpin() {
+  if (spinning) return;
+  const machineId = parseInt(document.getElementById('machine-id').value);
+  const betStr = document.getElementById('bet-amt').value.trim();
+  if (!betStr || betStr === '0')       return showResult('ベット額を入力してください', 'lose');
+  if (machineId < 1 || machineId > 99) return showResult('台番号は1〜99です', 'lose');
+  const bet = betStr; // 文字列のままRPCへ渡す（精度保持）
+
+  spinning = true;
+  const btn = document.getElementById('spin-btn');
+  btn.disabled = true; btn.classList.add('spinning'); btn.textContent = '…回転中…';
+  for (let i=0;i<3;i++) {
+    document.getElementById('reel'+i).classList.add('spinning');
+    document.getElementById('reel'+i).classList.remove('win','jackpot');
+  }
+  showResult('', '');
+
+  const { data, error } = await db.rpc('do_spin', { p_machine_id: machineId, p_bet: bet });
+
+  if (error) {
+    btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
+    for (let i=0;i<3;i++) document.getElementById('reel'+i).classList.remove('spinning');
+    spinning = false;
+    return showResult('エラー: ' + error.message, 'lose');
+  }
+  if (data?.error) {
+    btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
+    for (let i=0;i<3;i++) document.getElementById('reel'+i).classList.remove('spinning');
+    spinning = false;
+    if (data.error === 'loan_overdue_data_wiped') alert('借金返済期限超過！プレイデータが消去されました。');
+    else if (data.error === 'insufficient_funds') showResult('所持金が足りません', 'lose');
+    else showResult('エラー: ' + data.error, 'lose');
+    await loadUserData(); return;
+  }
+
+  const res  = data.result;
+  const win  = data.win_amount;
+  const isJP = data.jackpot_hit;
+
+  // 左から1秒ずつ順番に停止
+  for (let i = 0; i < 3; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    const reel = document.getElementById('reel'+i);
+    const num  = document.getElementById('rnum'+i);
+    reel.classList.remove('spinning');
+    num.textContent = res[i];
+    if (isJP)                        reel.classList.add('jackpot');
+    else if (toBigInt(win) > 0n)     reel.classList.add('win');
+  }
+
+  btn.disabled = false; btn.classList.remove('spinning'); btn.textContent = '🎰 SPIN';
+  spinning = false;
+
+  const winBI = toBigInt(win);
+  if (isJP) {
+    showResult('🎊 JACKPOT !! ' + fmt(win) + '円獲得！！', 'jackpot');
+    document.getElementById('jackpot-overlay').classList.remove('hidden');
+    document.getElementById('jp-msg').textContent = `おめでとうございます！ ${fmt(win)}円を獲得しました！`;
+  } else if (winBI > 0n) {
+    showResult('🎉 当たり！ ' + fmt(win) + '円獲得！', 'win');
+  } else {
+    showResult('ハズレ', 'lose');
+  }
+  await loadUserData(); await loadJackpot();
+}
+function showResult(msg, cls) {
+  const el = document.getElementById('result-msg');
+  el.textContent = msg; el.className = 'result-msg ' + cls;
+}
+
+// ── Loans ──
+async function doTakeLoan() {
+  const amtStr = document.getElementById('loan-amt').value.trim();
+  if (!amtStr || amtStr === '0') return alert('金額を入力してください');
+  // 大きな数値を文字列のままRPCに渡す
+  const { data, error } = await db.rpc('take_loan', { p_amount: amtStr });
+  if (error) return alert('借入失敗: ' + error.message);
+  if (data?.error) return alert('借入失敗: ' + data.error);
+  await loadUserData(); await loadLoans();
+}
+async function doRepayLoan(loanId) {
+  const { data, error } = await db.rpc('repay_loan', { p_loan_id: loanId });
+  if (error) return alert('返済失敗: ' + error.message);
+  if (data?.error === 'loan_overdue_data_wiped') alert('期限超過！データが消去されました。');
+  else if (data?.error === 'insufficient_funds') alert('所持金が足りません');
+  await loadUserData(); await loadLoans();
+}
+function clearAllLoanTimers() { Object.values(loanTimers).forEach(clearInterval); loanTimers = {}; }
+function renderLoans() {
+  clearAllLoanTimers();
+  const list = document.getElementById('loan-list');
+  if (!loans.length) { list.innerHTML = '<span style="color:var(--muted);font-size:.8rem">借金なし</span>'; return; }
+  list.innerHTML = loans.map(l => {
+    const repay = Math.ceil(l.amount * 1.1);
+    return `<div class="loan-item" id="loan-item-${l.id}">
+      <span>借入: ${fmt(l.amount)}円</span>
+      <span>返済額: ${fmt(repay)}円</span>
+      <span class="timer" id="timer-${l.id}">--:--</span>
+      <button class="btn-success" onclick="doRepayLoan('${l.id}')">返済</button>
+    </div>`;
+  }).join('');
+  loans.forEach(l => {
+    const due = new Date(l.due_at);
+    function tick() {
+      const rem = due - Date.now();
+      const el  = document.getElementById('timer-' + l.id);
+      if (!el) return;
+      if (rem <= 0) { el.textContent='期限切れ！'; el.className='timer urgent'; return; }
+      const m = Math.floor(rem/60000);
+      const s = Math.floor((rem%60000)/1000);
+      el.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+      el.className = 'timer' + (rem<60000?' urgent':'');
+    }
+    tick();
+    loanTimers[l.id] = setInterval(tick, 1000);
+  });
 }
 
 // ── Events ──
-async function loadEvents() {
-  const { data } = await db.from('events').select('*').order('created_at',{ascending:false}).limit(20);
-  const now = new Date();
-  document.getElementById('ev-tbody').innerHTML = (data||[]).map(e => {
-    const active = new Date(e.starts_at)<=now && new Date(e.ends_at)>=now;
-    return `<tr>
-      <td>${esc(e.label)}</td>
-      <td>${e.multiplier_override??'—'}</td>
-      <td>${e.return_rate_override??'—'}</td>
-      <td>${new Date(e.starts_at).toLocaleString('ja-JP')}</td>
-      <td>${new Date(e.ends_at).toLocaleString('ja-JP')}</td>
-      <td>${active?'<span class="event-dot"></span>アクティブ':'終了'}</td>
-    </tr>`;
-  }).join('');
-}
-async function createSlotEvent() {
-  const label = document.getElementById('ev-label').value.trim();
-  const mult  = document.getElementById('ev-mult').value ? parseFloat(document.getElementById('ev-mult').value) : null;
-  const rate  = document.getElementById('ev-rate').value ? parseFloat(document.getElementById('ev-rate').value) : null;
-  const dur   = parseInt(document.getElementById('ev-dur').value)||5;
-  if (!label) return setElMsg('ev-msg','イベント名を入力してください',false);
-  const starts = new Date();
-  const ends   = new Date(starts.getTime()+dur*60000);
-  const { error } = await db.from('events').insert({
-    label, multiplier_override:mult, return_rate_override:rate,
-    starts_at:starts.toISOString(), ends_at:ends.toISOString()
-  });
-  setElMsg('ev-msg', error?'作成失敗: '+error.message:`「${label}」を${dur}分間発生させました！`, !error);
-  if (!error) await loadEvents();
+async function checkEvent() {
+  const { data } = await db.from('events').select('*')
+    .lte('starts_at', new Date().toISOString())
+    .gte('ends_at',   new Date().toISOString())
+    .order('created_at', { ascending: false }).limit(1);
+  const banner = document.getElementById('event-banner');
+  if (data && data.length) {
+    banner.textContent = '🎉 ' + data[0].label + ' 🎉';
+    banner.classList.remove('hidden');
+    document.body.style.paddingTop = '44px';
+  } else {
+    banner.classList.add('hidden');
+    document.body.style.paddingTop = '';
+  }
 }
 
-// ── Settings ──
-async function loadSettings() {
-  const { data } = await db.from('settings').select('*');
-  const labels = {
-    jackpot_chance:'ジャックポット確率 (例: 0.00001)',
-    loan_limit:'借金上限 (円)',
-    loan_interest_rate:'借金利子率 (例: 0.10)',
-    loan_duration_minutes:'借金返済期限 (分)',
-    high_setting_return_rate:'高設定台 還元率',
-    normal_return_rate:'通常台 還元率',
-  };
-  const map = {};
-  (data||[]).forEach(r => { map[r.key]=r.value; });
-  document.getElementById('settings-form').innerHTML = Object.entries(labels).map(([k,l]) => `
-    <div class="form-row">
-      <label style="min-width:220px">${l}</label>
-      <input id="set-${k}" value="${map[k]??''}" style="flex:1">
-    </div>`).join('');
-}
-async function saveSettings() {
-  const keys = ['jackpot_chance','loan_limit','loan_interest_rate','loan_duration_minutes','high_setting_return_rate','normal_return_rate'];
-  const { error } = await db.from('settings').upsert(
-    keys.map(k => ({ key:k, value: document.getElementById('set-'+k).value }))
-  );
-  setElMsg('settings-msg', error?'保存失敗':'設定を保存しました', !error);
-}
-
-// ── Helpers ──
+// 任意の値をBigIntに安全変換
 function toBigInt(n) {
   if (n === null || n === undefined) return 0n;
   try {
@@ -560,6 +519,8 @@ function toBigInt(n) {
     return s ? BigInt(s) : 0n;
   } catch { return 0n; }
 }
+
+// BigInt対応フォーマット（toLocaleStringは大きな数値で崩れるため手動で3桁区切り）
 function fmt(n) {
   if (n === null || n === undefined) return '0';
   try {
@@ -568,30 +529,15 @@ function fmt(n) {
     const digits = neg ? s.slice(1) : s;
     const result = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     return neg ? '-' + result : result;
-  } catch { return String(n); }
-}
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-function setElMsg(id,msg,ok) {
-  const e=document.getElementById(id);
-  if(e){e.textContent=msg;e.className=ok?'ok':'err';}
+  } catch {
+    return String(n);
+  }
 }
 
-setInterval(()=>{ if(adminUser) loadDashboard(); }, 30000);
-
-// ── セッション復元 ──
+// セッション復元
 (async () => {
   const { data } = await db.auth.getSession();
-  if (!data.session) return;
-
-  // 管理者確認
-  const { data: adminRow } = await db.from('admins')
-    .select('user_id').eq('user_id', data.session.user.id).maybeSingle();
-  if (!adminRow) return;
-
-  adminUser = data.session.user;
-  document.getElementById('admin-auth').classList.add('hidden');
-  document.getElementById('admin-screen').classList.remove('hidden');
-  await loadAll();
+  if (data.session) { currentUser = data.session.user; await enterGame(); }
 })();
 </script>
 </body>
