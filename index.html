@@ -76,7 +76,9 @@ input:focus{outline:2px solid var(--gold)}
 
 .bet-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
 .bet-row label{color:var(--muted);font-size:.9rem}
-.bet-row input[type=number]{width:110px;text-align:right}
+#bet-amt{width:170px;text-align:right}
+.num-preview{flex-basis:100%;width:100%;text-align:center;font-size:.8rem;color:var(--cyan);min-height:1.2em;word-break:break-all;margin-top:2px}
+.num-preview.bad{color:var(--red)}
 .bet-presets{display:flex;gap:6px;flex-wrap:wrap}
 .btn-preset{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:6px 10px;border-radius:6px;font-size:.8rem}
 .btn-preset:hover{border-color:var(--gold);color:var(--gold)}
@@ -189,7 +191,7 @@ input:focus{outline:2px solid var(--gold)}
     </div>
     <div class="bet-row">
       <label>ベット</label>
-      <input type="number" id="bet-amt" value="10" min="1">
+      <input type="text" id="bet-amt" value="10" autocomplete="off" placeholder="例: 5万3000" oninput="updateNumPreview('bet-amt','bet-preview')">
       <div class="bet-presets">
         <button class="btn-preset" onclick="setBet(10)">10</button>
         <button class="btn-preset" onclick="setBet(100)">100</button>
@@ -197,6 +199,7 @@ input:focus{outline:2px solid var(--gold)}
         <button class="btn-preset" onclick="setBet(10000)">10,000</button>
         <button class="btn-preset" onclick="setBetMax()">MAX</button>
       </div>
+      <div class="num-preview" id="bet-preview"></div>
     </div>
     <button class="spin-btn" id="spin-btn" onclick="doSpin()">🎰 SPIN</button>
     <div class="result-msg" id="result-msg"></div>
@@ -213,8 +216,9 @@ input:focus{outline:2px solid var(--gold)}
   <div class="loan-section">
     <h3>⚠️ 借金（20分以内に利子10%込みで返済 / 超過でプレイデータ全消去・上限1,000億円）</h3>
     <div class="loan-row">
-      <input type="number" id="loan-amt" placeholder="借入額（円）" min="1">
+      <input type="text" id="loan-amt" autocomplete="off" placeholder="借入額（例: 1億5000万）" oninput="updateNumPreview('loan-amt','loan-preview')">
       <button class="btn-danger" onclick="doTakeLoan()">借りる</button>
+      <div class="num-preview" id="loan-preview"></div>
     </div>
     <div class="loan-active-list" id="loan-list"></div>
   </div>
@@ -227,6 +231,96 @@ input:focus{outline:2px solid var(--gold)}
 </div>
 
 <script>
+// ── 日本語単位つき数値入力パーサー ──────────────────────────
+// 例: "5万3000" "1億2345万" "3万5000無量大数" "1,000,000" "２兆"
+// 戻り値: 成功 → 整数の文字列 / 失敗 → null
+const JP_UNITS = {
+  '万':4n,'萬':4n,'億':8n,'兆':12n,'京':16n,'垓':20n,
+  '秭':24n,'𥝱':24n,'杼':24n,'穣':28n,'溝':32n,'澗':36n,'正':40n,'載':44n,
+  '極':48n,'恒河沙':52n,'阿僧祇':56n,'那由他':60n,'那由多':60n,
+  '不可思議':64n,'無量大数':68n,'無量大數':68n,
+};
+const JP_SMALL = { '十':10n, '百':100n, '千':1000n };
+const JP_NAMES = Object.keys(JP_UNITS).sort((a,b)=>b.length-a.length);
+const JP_SCALE = 8;                       // 小数は8桁まで（1.5万 など）
+const JP_SCALE_N = 10n ** BigInt(JP_SCALE);
+
+function parseJpNumber(input) {
+  if (input === null || input === undefined) return null;
+  let s = String(input).normalize('NFKC').replace(/[,\s_円¥]/g, '');
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return s.replace(/^0+(?=\d)/, '');   // 普通の数字はそのまま
+
+  // 字句解析
+  const tokens = [];
+  let i = 0;
+  while (i < s.length) {
+    const rest = s.slice(i);
+    let m = rest.match(/^\d+(?:\.\d+)?/);
+    if (m) {
+      const [ip, fp = ''] = m[0].split('.');
+      if (fp.length > JP_SCALE) return null;
+      tokens.push({ t: 'num', v: BigInt(ip) * JP_SCALE_N + BigInt(fp.padEnd(JP_SCALE, '0')) });
+      i += m[0].length; continue;
+    }
+    const big = JP_NAMES.find(n => rest.startsWith(n));
+    if (big) { tokens.push({ t: 'big', e: JP_UNITS[big] }); i += big.length; continue; }
+    const ch = Array.from(rest)[0];
+    if (JP_SMALL[ch]) { tokens.push({ t: 'small', v: JP_SMALL[ch] }); i += ch.length; continue; }
+    return null;                          // 解釈できない文字
+  }
+
+  // 構文解析
+  let total = 0n;          // 確定済みの合計（×SCALE）
+  let small = 0n;          // 十百千 の累計
+  let pending = null;      // 直前の数字
+  let lastExp = null;      // 直前に使った大きな単位の指数
+  let maxExp = null;       // これまでに使った最大の単位の指数
+
+  for (const k of tokens) {
+    if (k.t === 'num') {
+      if (pending !== null) return null;  // 数字が連続
+      pending = k.v;
+    } else if (k.t === 'small') {
+      small += (pending === null ? JP_SCALE_N : pending) * k.v;
+      pending = null;
+    } else {
+      const chunk = small + (pending ?? 0n);
+      const hasChunk = pending !== null || small > 0n;
+      const mul = 10n ** k.e;
+      if (maxExp === null || k.e > maxExp) {
+        // これまでの最大単位を超える：ここまでの全体が係数になる
+        // （5万3000無量大数 = (5万3000)×無量大数 / 20澗…5365無量大数 も同様）
+        let acc = total + chunk;
+        if (acc === 0n && !hasChunk) acc = JP_SCALE_N;   // 「万」単独 = 1万
+        total = acc * mul;
+        maxExp = k.e;
+      } else if (k.e < lastExp) {
+        // 降順：1億5000万 の 5000万 部分
+        if (!hasChunk) return null;
+        total += chunk * mul;
+      } else {
+        return null;                       // 同じ単位が2回
+      }
+      lastExp = k.e; small = 0n; pending = null;
+    }
+  }
+  total += small + (pending ?? 0n);
+  if (total % JP_SCALE_N !== 0n) return null;   // 円未満の端数は不可
+  return String(total / JP_SCALE_N);
+}
+
+// ── 入力欄の下に「解釈結果」をプレビュー表示 ──
+function updateNumPreview(inputId, previewId) {
+  const raw = document.getElementById(inputId).value;
+  const el  = document.getElementById(previewId);
+  if (!el) return;
+  if (!raw.trim()) { el.textContent = ''; el.className = 'num-preview'; return; }
+  const v = parseJpNumber(raw);
+  if (v === null) { el.textContent = '⚠ 数値として解釈できません（例: 5万3000 / 3億 / 1無量大数）'; el.className = 'num-preview bad'; }
+  else            { el.textContent = '＝ ' + fmt(v) + ' 円'; el.className = 'num-preview'; }
+}
+
 const SUPABASE_URL  = 'https://rjxezmjnnjdufpfafrmb.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_InRX-Mac4Mkjy24G0HiuqA_q7OGilUh';
 const { createClient } = supabase;
@@ -373,14 +467,16 @@ async function loadLoans() {
 }
 
 // ── Spin ──
-function setBet(n) { document.getElementById('bet-amt').value = n; }
-function setBetMax() { if (userData) document.getElementById('bet-amt').value = String(userData.balance).split('.')[0]; }
+function setBet(n) { document.getElementById('bet-amt').value = n; updateNumPreview('bet-amt','bet-preview'); }
+function setBetMax() { if (userData) { document.getElementById('bet-amt').value = String(userData.balance).split('.')[0]; updateNumPreview('bet-amt','bet-preview'); } }
 
 async function doSpin() {
   if (spinning) return;
   const machineId = parseInt(document.getElementById('machine-id').value);
-  const betStr = document.getElementById('bet-amt').value.trim();
-  if (!betStr || betStr === '0')       return showResult('ベット額を入力してください', 'lose');
+  const betRaw = document.getElementById('bet-amt').value.trim();
+  const betStr = parseJpNumber(betRaw);           // 5万3000 → "53000"
+  if (!betRaw || betStr === '0')       return showResult('ベット額を入力してください', 'lose');
+  if (betStr === null)                 return showResult('ベット額の形式が正しくありません（例: 5万3000）', 'lose');
   if (machineId < 1 || machineId > 99) return showResult('台番号は1〜99です', 'lose');
   const bet = betStr; // 文字列のままRPCへ渡す（精度保持）
 
@@ -448,8 +544,10 @@ function showResult(msg, cls) {
 
 // ── Loans ──
 async function doTakeLoan() {
-  const amtStr = document.getElementById('loan-amt').value.trim();
-  if (!amtStr || amtStr === '0') return alert('金額を入力してください');
+  const amtRaw = document.getElementById('loan-amt').value.trim();
+  const amtStr = parseJpNumber(amtRaw);
+  if (!amtRaw || amtStr === '0') return alert('金額を入力してください');
+  if (amtStr === null)           return alert('金額の形式が正しくありません（例: 1億5000万）');
   // 大きな数値を文字列のままRPCに渡す
   const { data, error } = await db.rpc('take_loan', { p_amount: amtStr });
   if (error) return alert('借入失敗: ' + error.message);
