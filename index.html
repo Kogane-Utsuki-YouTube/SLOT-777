@@ -79,6 +79,10 @@ input:focus{outline:2px solid var(--gold)}
 #bet-amt{width:170px;text-align:right}
 .num-preview{flex-basis:100%;width:100%;text-align:center;font-size:.8rem;color:var(--cyan);min-height:1.2em;word-break:break-all;margin-top:2px}
 .num-preview.bad{color:var(--red)}
+.fmt-btn{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:4px 10px;border-radius:6px;font-size:.8rem}
+.fmt-btn:hover{border-color:var(--gold);color:var(--gold)}
+.fmt-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(240,192,64,.12);font-weight:700}
+.fmt-switch{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin:-6px 0 14px;font-size:.8rem;color:var(--muted)}
 .bet-presets{display:flex;gap:6px;flex-wrap:wrap}
 .btn-preset{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:6px 10px;border-radius:6px;font-size:.8rem}
 .btn-preset:hover{border-color:var(--gold);color:var(--gold)}
@@ -163,6 +167,11 @@ input:focus{outline:2px solid var(--gold)}
       <button class="btn-sm" onclick="doLogout()">ログアウト</button>
     </div>
   </div>
+
+  <div class="fmt-switch"><span>数値の表示形式：</span>
+<button class="fmt-btn" data-mode="plain" onclick="setNumFormat('plain')">従来</button>
+<button class="fmt-btn" data-mode="sci" onclick="setNumFormat('sci')">指数表記</button>
+<button class="fmt-btn" data-mode="jp" onclick="setNumFormat('jp')">日本語単位</button></div>
 
   <div class="stats-row">
     <div class="stat-box"><div class="label">ユーザー名</div><div class="value" id="stat-name">-</div></div>
@@ -310,6 +319,87 @@ function parseJpNumber(input) {
   return String(total / JP_SCALE_N);
 }
 
+// ── 数値の表示形式（従来 / 指数表記 / 日本語単位）──────────────
+const NUM_FORMAT_KEY = 'slotNumFormat';
+const JP_GROUP_UNITS = ['','万','億','兆','京','垓','秭','穣','溝','澗','正','載','極','恒河沙','阿僧祇','那由他','不可思議','無量大数'];
+const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const SCI_THRESHOLD_DIGITS = 13;   // 兆（10^12）以上で指数表記にする
+const JP_KEEP_GROUPS = 3;          // 日本語単位で残す4桁グループ数（それ以下は切り捨て→「約」）
+let numFormat = 'plain';           // 'plain' | 'sci' | 'jp'
+try { const saved = localStorage.getItem(NUM_FORMAT_KEY); if (['plain','sci','jp'].includes(saved)) numFormat = saved; } catch (e) {}
+let jackpotRaw = null;
+
+// 3桁区切り（従来表記）
+function fmtPlain(s) { return s.replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function fmtExact(n) {
+  if (n === null || n === undefined) return '0';
+  try {
+    let s = String(toBigInt(n)); const neg = s.startsWith('-'); if (neg) s = s.slice(1);
+    return (neg ? '-' : '') + fmtPlain(s);
+  } catch (e) { return String(n); }
+}
+
+// 指数表記: 2.66×10⁴¹（有効数字3桁・四捨五入）
+function fmtSci(s, force) {
+  if (!force && s.length < SCI_THRESHOLD_DIGITS) return fmtPlain(s);
+  let e = s.length - 1;
+  let r = (BigInt(s.slice(0, 4).padEnd(4, '0')) + 5n) / 10n;
+  if (r >= 1000n) { r = 100n; e += 1; }
+  const t = String(r);
+  const m = (t[0] + '.' + t.slice(1)).replace(/\.?0+$/, '');
+  return m + '×10' + String(e).split('').map(c => SUPERSCRIPT[+c]).join('');
+}
+
+// 日本語単位: 上位3グループ（4桁ずつ）まで。切り捨てがあれば「約」
+// 10^72以上は「係数＋無量大数」形式（例: 20澗3712溝…無量大数）
+function jpFormat(s) {
+  if (s === '0') return '0';
+  const K = JP_KEEP_GROUPS;
+  const split = str => { const out = []; for (let i = str.length; i > 0; i -= 4) out.unshift(str.slice(Math.max(0, i - 4), i)); return out; };
+  const render = (str, budget) => {
+    const gs = split(str), G = gs.length;
+    let text = '', used = 0, truncated = false;
+    for (let i = 0; i < G; i++) {
+      const v = String(Number(gs[i]));
+      if (used === 0 && v === '0') continue;                 // 先頭の0000は数えない
+      if (used >= budget) { truncated = gs.slice(i).some(g => /[1-9]/.test(g)); break; }
+      if (v !== '0') text += v + JP_GROUP_UNITS[G - 1 - i];
+      used++;
+    }
+    return { text, used, truncated };
+  };
+  if (s.length <= 72) { const r = render(s, K); return (r.truncated ? '約' : '') + r.text; }
+  const c = s.slice(0, s.length - 68), rest = s.slice(s.length - 68);
+  if (c.length > 68) return null;                            // 10^136以上は指数表記にフォールバック
+  const rc = render(c, K);
+  let text = rc.text + '無量大数', truncated = rc.truncated;
+  if (!rc.truncated) { const rr = render(rest, K - rc.used); text += rr.text; truncated = rr.truncated; }
+  return (truncated ? '約' : '') + text;
+}
+
+// 画面表示用（現在の表示形式に従う）
+function fmt(n) {
+  if (n === null || n === undefined) return '0';
+  try {
+    let s = String(toBigInt(n)); const neg = s.startsWith('-'); if (neg) s = s.slice(1);
+    let out;
+    if (numFormat === 'sci')      out = fmtSci(s);
+    else if (numFormat === 'jp')  out = jpFormat(s) ?? fmtSci(s, true);
+    else                          out = fmtPlain(s);
+    return (neg ? '-' : '') + out;
+  } catch (e) { return String(n); }
+}
+
+function setNumFormat(mode) {
+  numFormat = mode;
+  try { localStorage.setItem(NUM_FORMAT_KEY, mode); } catch (e) {}
+  syncFmtButtons();
+  if (typeof onNumFormatChanged === 'function') onNumFormatChanged();
+}
+function syncFmtButtons() {
+  document.querySelectorAll('.fmt-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === numFormat));
+}
+
 // ── 入力欄の下に「解釈結果」をプレビュー表示 ──
 function updateNumPreview(inputId, previewId) {
   const raw = document.getElementById(inputId).value;
@@ -318,7 +408,7 @@ function updateNumPreview(inputId, previewId) {
   if (!raw.trim()) { el.textContent = ''; el.className = 'num-preview'; return; }
   const v = parseJpNumber(raw);
   if (v === null) { el.textContent = '⚠ 数値として解釈できません（例: 5万3000 / 3億 / 1無量大数）'; el.className = 'num-preview bad'; }
-  else            { el.textContent = '＝ ' + fmt(v) + ' 円'; el.className = 'num-preview'; }
+  else            { el.textContent = '＝ ' + fmtExact(v) + ' 円'; el.className = 'num-preview'; }
 }
 
 const SUPABASE_URL  = 'https://rjxezmjnnjdufpfafrmb.supabase.co';
@@ -455,6 +545,7 @@ function onMachineChange() {
 async function loadJackpot() {
   const { data } = await db.rpc('get_jackpot_pool');
   if (data !== null && data !== undefined) {
+    jackpotRaw = data;
     document.getElementById('jackpot-val').textContent = fmt(data);
   }
 }
@@ -542,6 +633,16 @@ function showResult(msg, cls) {
   el.textContent = msg; el.className = 'result-msg ' + cls;
 }
 
+// 表示形式が切り替わったら再描画
+function onNumFormatChanged() {
+  updateUI();
+  renderLoans();
+  if (jackpotRaw !== null) document.getElementById('jackpot-val').textContent = fmt(jackpotRaw);
+  updateNumPreview('bet-amt', 'bet-preview');
+  updateNumPreview('loan-amt', 'loan-preview');
+}
+syncFmtButtons();
+
 // ── Loans ──
 async function doTakeLoan() {
   const amtRaw = document.getElementById('loan-amt').value.trim();
@@ -618,19 +719,6 @@ function toBigInt(n) {
   } catch { return 0n; }
 }
 
-// BigInt対応フォーマット（toLocaleStringは大きな数値で崩れるため手動で3桁区切り）
-function fmt(n) {
-  if (n === null || n === undefined) return '0';
-  try {
-    const s = String(toBigInt(n));
-    const neg = s.startsWith('-');
-    const digits = neg ? s.slice(1) : s;
-    const result = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    return neg ? '-' + result : result;
-  } catch {
-    return String(n);
-  }
-}
 
 // セッション復元
 (async () => {
