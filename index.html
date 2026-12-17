@@ -85,6 +85,15 @@ input:focus{outline:2px solid var(--gold)}
 .transfer-target{font-size:.9rem;color:var(--cyan);margin:8px 0}
 .transfer-msg{font-size:.85rem;margin-top:8px;min-height:1.2em}
 .transfer-err{color:var(--red)}
+.search-title{font-weight:700;color:var(--gold);font-size:.9rem;margin:12px 0 6px}
+.search-box{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.cond-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cond-label{color:var(--muted);font-size:.85rem;min-width:84px}
+.cond-select{padding:7px 8px}
+.cond-chips{display:flex;flex-wrap:wrap;gap:6px;min-height:1.5em}
+.cond-chip{background:rgba(144,96,240,.2);border:1px solid var(--purple);border-radius:20px;padding:3px 10px;font-size:.8rem;display:inline-flex;align-items:center;gap:6px}
+.chip-x{background:none;color:var(--purple);padding:0 2px;font-size:.95rem}
+.radio{font-size:.85rem;display:inline-flex;gap:4px;align-items:center;cursor:pointer}
 .fmt-btn{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:4px 10px;border-radius:6px;font-size:.8rem}
 .fmt-btn:hover{border-color:var(--gold);color:var(--gold)}
 .fmt-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(240,192,64,.12);font-weight:700}
@@ -231,12 +240,44 @@ input:focus{outline:2px solid var(--gold)}
   <div class="info-section transfer-section">
     <h3>💸 送金（手数料3%・失敗確率2%）</h3>
     <div class="transfer-note">成功時は送金額の97%が相手に届きます（残り3%は手数料）。2%の確率で失敗し、送金額の40%が返却、60%が消滅します。</div>
-    <div class="loan-row">
-      <input type="text" id="search-expr" autocomplete="off" placeholder="例: 名前:ko AND 残高>=1億" style="flex:1;min-width:220px">
-      <button class="btn-primary" onclick="doUserSearch()">検索</button>
+
+    <div class="search-title">① 送金先を探す</div>
+    <div class="search-box">
+      <div class="cond-row">
+        <span class="cond-label">名前に</span>
+        <input type="text" id="search-name" autocomplete="off" placeholder="例: ko（空欄でもOK）" style="flex:1;min-width:160px" onkeydown="if(event.key==='Enter')doUserSearch()">
+      </div>
+      <div class="cond-row">
+        <span class="cond-label">条件を追加</span>
+        <select id="cond-field" class="cond-select">
+          <option value="balance">残高</option>
+          <option value="won">総獲得</option>
+          <option value="bet">総ベット</option>
+          <option value="plays">プレイ回数</option>
+        </select>
+        <select id="cond-op" class="cond-select">
+          <option value="&gt;=">以上</option>
+          <option value="&lt;=">以下</option>
+          <option value="&gt;">より多い</option>
+          <option value="&lt;">より少ない</option>
+          <option value="=">ちょうど</option>
+        </select>
+        <input type="text" id="cond-value" autocomplete="off" placeholder="例: 1億" style="flex:1;min-width:120px" oninput="updateNumPreview('cond-value','cond-value-preview')" onkeydown="if(event.key==='Enter')addCondition()">
+        <button class="btn-primary btn-sm" onclick="addCondition()">追加</button>
+      </div>
+      <div class="num-preview" id="cond-value-preview"></div>
+      <div id="cond-chips" class="cond-chips"></div>
+      <div class="cond-row">
+        <span class="cond-label">組み合わせ</span>
+        <label class="radio"><input type="radio" name="cond-join" value="and" checked> すべて満たす</label>
+        <label class="radio"><input type="radio" name="cond-join" value="or"> どれか1つを満たす</label>
+        <button class="btn-primary" style="margin-left:auto" onclick="doUserSearch()">検索</button>
+      </div>
+      <div class="search-help">名前と条件は組み合わせて絞り込めます。条件を1つも入れなければ、名前だけで検索します。</div>
     </div>
-    <div class="search-help">条件: 名前:文字 ／ 残高・総獲得・総ベット・プレイ回数 と &gt;= &lt;= &gt; &lt; = ／ AND・OR・NOT・( )</div>
     <div id="search-results" class="search-results"></div>
+
+    <div class="search-title">② 送金額を入力</div>
     <div id="transfer-target" class="transfer-target">送金先: 未選択</div>
     <div class="loan-row">
       <input type="text" id="transfer-amt" autocomplete="off" placeholder="送金額（例: 1億5000万）" oninput="updateTransferPreview()" style="flex:1;min-width:220px">
@@ -744,68 +785,6 @@ function renderLoans() {
 
 // ── 検索式パーサー ──────────────────────────────────────
 // 例: 名前:ko AND 残高>=1億 / (名前:a OR 名前:b) AND NOT プレイ回数<10
-const SEARCH_FIELDS = {
-  '残高':'balance', 'balance':'balance',
-  '総獲得':'won', 'won':'won',
-  '総ベット':'bet', 'bet':'bet',
-  'プレイ回数':'plays', '回数':'plays', 'plays':'plays',
-};
-const SEARCH_OPS = { '>=':'>=', '≧':'>=', '<=':'<=', '≦':'<=', '>':'>', '<':'<', '=':'=', '＝':'=' };
-const SEARCH_OP_KEYS = Object.keys(SEARCH_OPS).sort((a, b) => b.length - a.length);
-
-function tokenizeSearch(src) {
-  const out = []; let i = 0;
-  while (i < src.length) {
-    const c = src[i];
-    if (/\s/.test(c)) { i++; continue; }
-    if (c === '(' || c === '（') { out.push({ t: '(' }); i++; continue; }
-    if (c === ')' || c === '）') { out.push({ t: ')' }); i++; continue; }
-    let j = i;
-    while (j < src.length && !/[\s()（）]/.test(src[j])) j++;
-    const word = src.slice(i, j); i = j;
-    const up = word.toUpperCase();
-    if (up === 'AND' || word === 'かつ')        out.push({ t: 'AND' });
-    else if (up === 'OR' || word === 'または')  out.push({ t: 'OR' });
-    else if (up === 'NOT' || word === '除外')   out.push({ t: 'NOT' });
-    else out.push({ t: 'atom', v: word });
-  }
-  return out;
-}
-
-function parseSearchAtom(word) {
-  let m = word.match(/^(名前|name)[:：](.+)$/i);
-  if (m) return { op: 'name', v: m[2] };
-  m = word.match(new RegExp('^(.+?)(' + SEARCH_OP_KEYS.join('|') + ')(.+)$'));
-  if (m) {
-    const field = SEARCH_FIELDS[m[1]];
-    if (!field) throw new Error('不明な項目: ' + m[1]);
-    const v = parseJpNumber(m[3]);
-    if (v === null) throw new Error('数値を解釈できません: ' + m[3]);
-    return { op: 'cmp', f: field, c: SEARCH_OPS[m[2]], v };
-  }
-  return { op: 'name', v: word };   // 演算子のない語は名前の部分一致
-}
-
-function parseSearchExpr(src) {
-  const toks = tokenizeSearch(src);
-  if (!toks.length) throw new Error('検索条件を入力してください');
-  let p = 0;
-  const eat = t => { if (toks[p] && toks[p].t === t) { p++; return true; } return false; };
-  function parseOr()  { let n = parseAnd(); while (eat('OR')) n = { op: 'or', a: n, b: parseAnd() }; return n; }
-  function parseAnd() { let n = parseNot(); while (eat('AND')) n = { op: 'and', a: n, b: parseNot() }; return n; }
-  function parseNot() { if (eat('NOT')) return { op: 'not', a: parseNot() }; return parsePrimary(); }
-  function parsePrimary() {
-    const k = toks[p];
-    if (!k) throw new Error('条件が途中で終わっています');
-    if (eat('(')) { const n = parseOr(); if (!eat(')')) throw new Error('")" が足りません'); return n; }
-    if (k.t === 'atom') { p++; return parseSearchAtom(k.v); }
-    throw new Error('条件の書き方が正しくありません');
-  }
-  const tree = parseOr();
-  if (p !== toks.length) throw new Error('条件の書き方が正しくありません');
-  return tree;
-}
-
 // 送金額の内訳（SQLと同じ計算）
 function calcTransferSplit(amtStr) {
   const a = BigInt(amtStr);
@@ -823,31 +802,76 @@ function setTransferMsg(text, ok) {
   el.style.color = ok ? 'var(--green)' : 'var(--red)';
 }
 
-async function doUserSearch() {
+let searchConds = [];
+const FIELD_LABEL = { balance: '残高', won: '総獲得', bet: '総ベット', plays: 'プレイ回数' };
+const OP_LABEL = { '>=': '以上', '<=': '以下', '>': 'より多い', '<': 'より少ない', '=': 'ちょうど' };
+
+function showSearchMsg(text) {
   const box = document.getElementById('search-results');
-  let tree;
-  try {
-    tree = parseSearchExpr(document.getElementById('search-expr').value);
-  } catch (e) {
-    box.textContent = '';
-    box.innerHTML = '';
-    const err = document.createElement('span');
-    err.className = 'transfer-err';
-    err.textContent = e.message;
-    box.appendChild(err);
-    return;
+  box.textContent = '';
+  const span = document.createElement('span');
+  span.className = 'transfer-err';
+  span.textContent = text;
+  box.appendChild(span);
+}
+
+function addCondition() {
+  const raw = document.getElementById('cond-value').value.trim();
+  const v = parseJpNumber(raw);
+  if (!raw || v === null) return showSearchMsg('数値を入力してください（例: 1億、5万3000）');
+  searchConds.push({ f: document.getElementById('cond-field').value,
+                     c: document.getElementById('cond-op').value, v });
+  document.getElementById('cond-value').value = '';
+  updateNumPreview('cond-value', 'cond-value-preview');
+  renderConds();
+}
+
+function removeCondition(i) { searchConds.splice(i, 1); renderConds(); }
+
+function renderConds() {
+  const box = document.getElementById('cond-chips');
+  box.textContent = '';
+  searchConds.forEach((cd, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'cond-chip';
+    chip.textContent = FIELD_LABEL[cd.f] + ' ' + fmtExact(cd.v) + ' ' + OP_LABEL[cd.c];
+    const x = document.createElement('button');
+    x.className = 'chip-x';
+    x.textContent = '×';
+    x.title = '条件を外す';
+    x.onclick = () => removeCondition(i);
+    chip.appendChild(x);
+    box.appendChild(chip);
+  });
+}
+
+async function doUserSearch() {
+  const name = document.getElementById('search-name').value.trim();
+  if (!name && !searchConds.length) return showSearchMsg('名前か条件を1つ以上入れてください');
+
+  const join = document.querySelector('input[name="cond-join"]:checked').value;
+  let tree = null;
+  for (const cd of searchConds) {
+    const n = { op: 'cmp', f: cd.f, c: cd.c, v: String(cd.v) };
+    tree = tree ? { op: join, a: tree, b: n } : n;
   }
+  if (name) {
+    const nn = { op: 'name', v: name };
+    tree = tree ? { op: 'and', a: nn, b: tree } : nn;
+  }
+
+  const box = document.getElementById('search-results');
   box.textContent = '検索中…';
   const { data, error } = await db.rpc('search_users', { p_filter: tree });
   box.textContent = '';
-  if (error) { box.textContent = '検索に失敗しました: ' + error.message; return; }
+  if (error) return showSearchMsg('検索に失敗しました: ' + error.message);
   const names = Array.isArray(data) ? data : [];
-  if (!names.length) { box.textContent = '条件に合うユーザーがいません'; return; }
-  names.forEach(name => {
+  if (!names.length) return showSearchMsg('条件に合うユーザーがいません');
+  names.forEach(n => {
     const b = document.createElement('button');
     b.className = 'btn-primary btn-sm';
-    b.textContent = name;
-    b.onclick = () => selectRecipient(name);
+    b.textContent = n;
+    b.onclick = () => selectRecipient(n);
     box.appendChild(b);
   });
 }
