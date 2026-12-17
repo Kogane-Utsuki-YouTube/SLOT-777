@@ -256,9 +256,25 @@ const JP_SCALE_N = 10n ** BigInt(JP_SCALE);
 
 function parseJpNumber(input) {
   if (input === null || input === undefined) return null;
-  let s = String(input).normalize('NFKC').replace(/[,\s_円¥]/g, '');
+  // 上付き数字（10¹³⁶）は先に「^136」へ直す（NFKCだと「10136」になってしまうため）
+  const raw = String(input).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,
+    m => '^' + Array.from(m).map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join(''));
+  let s = raw.normalize('NFKC').replace(/[,\s_円¥]/g, '');
   if (!s) return null;
   if (/^\d+$/.test(s)) return s.replace(/^0+(?=\d)/, '');   // 普通の数字はそのまま
+
+  // 指数形式: 2.19×10^136 / 2.19*10^136 / 2.19x10^136 / 10^136
+  // 結果は整数でなければならない（円未満は不可）
+  const sci = s.match(/^(?:(\d+(?:\.\d+)?)[×x*·])?10\^(\d+)$/);
+  if (sci) {
+    const mant = sci[1] ?? '1';
+    const n = Number(sci[2]);
+    if (n > 5000) return null;                      // 桁数の上限（誤入力での固まり防止）
+    const [ip, fp = ''] = mant.split('.');
+    if (fp.length > n) return null;                 // 小数の桁が指数より多い → 端数が出る
+    const v = BigInt(ip + fp) * 10n ** BigInt(n - fp.length);
+    return v.toString();
+  }
 
   // 字句解析
   const tokens = [];
@@ -297,7 +313,7 @@ function parseJpNumber(input) {
       const chunk = small + (pending ?? 0n);
       const hasChunk = pending !== null || small > 0n;
       const mul = 10n ** k.e;
-      if (maxExp === null || k.e > maxExp) {
+      if (maxExp === null || k.e > maxExp || (k.e === 68n && maxExp === 68n)) {   // 無量大数だけは重ね書き可（10^136以上）
         // これまでの最大単位を超える：ここまでの全体が係数になる
         // （5万3000無量大数 = (5万3000)×無量大数 / 20澗…5365無量大数 も同様）
         let acc = total + chunk;
@@ -351,7 +367,7 @@ function fmtSci(s, force) {
 }
 
 // 日本語単位: 上位3グループ（4桁ずつ）まで。切り捨てがあれば「約」
-// 10^72以上は「係数＋無量大数」形式（例: 20澗3712溝…無量大数）
+// 10^72以上は「係数＋無量大数」形式（例: 20澗3712溝…無量大数）、10^136以上は無量大数を重ねて表記
 function jpFormat(s) {
   if (s === '0') return '0';
   const K = JP_KEEP_GROUPS;
@@ -368,12 +384,21 @@ function jpFormat(s) {
     }
     return { text, used, truncated };
   };
-  if (s.length <= 72) { const r = render(s, K); return (r.truncated ? '約' : '') + r.text; }
-  const c = s.slice(0, s.length - 68), rest = s.slice(s.length - 68);
-  if (c.length > 68) return null;                            // 10^136以上は指数表記にフォールバック
-  const rc = render(c, K);
-  let text = rc.text + '無量大数', truncated = rc.truncated;
-  if (!rc.truncated) { const rr = render(rest, K - rc.used); text += rr.text; truncated = rr.truncated; }
+  // 72桁を超える分は68桁ずつ「無量大数」の段に分ける
+  //   v = ((top×無量大数 + b0)×無量大数 + b1)… → 「top無量大数b0無量大数b1…」
+  let topLen = s.length, n = 0;
+  while (topLen > 72) { topLen -= 68; n++; }
+  const r0 = render(s.slice(0, topLen), K);
+  let text = r0.text, budget = K - r0.used, truncated = r0.truncated;
+  if (truncated) {
+    text += '無量大数'.repeat(n);                           // 下位は切り捨て、桁の大きさだけ保つ
+  } else {
+    for (let i = 0; i < n; i++) {
+      const rr = render(s.slice(topLen + 68 * i, topLen + 68 * (i + 1)), budget);
+      text += '無量大数' + rr.text; budget -= rr.used;
+      if (rr.truncated) { truncated = true; text += '無量大数'.repeat(n - 1 - i); break; }
+    }
+  }
   return (truncated ? '約' : '') + text;
 }
 
@@ -384,7 +409,7 @@ function fmt(n) {
     let s = String(toBigInt(n)); const neg = s.startsWith('-'); if (neg) s = s.slice(1);
     let out;
     if (numFormat === 'sci')      out = fmtSci(s);
-    else if (numFormat === 'jp')  out = jpFormat(s) ?? fmtSci(s, true);
+    else if (numFormat === 'jp')  out = jpFormat(s);
     else                          out = fmtPlain(s);
     return (neg ? '-' : '') + out;
   } catch (e) { return String(n); }
@@ -407,7 +432,7 @@ function updateNumPreview(inputId, previewId) {
   if (!el) return;
   if (!raw.trim()) { el.textContent = ''; el.className = 'num-preview'; return; }
   const v = parseJpNumber(raw);
-  if (v === null) { el.textContent = '⚠ 数値として解釈できません（例: 5万3000 / 3億 / 1無量大数）'; el.className = 'num-preview bad'; }
+  if (v === null) { el.textContent = '⚠ 数値として解釈できません（例: 5万3000 / 3億 / 1無量大数 / 2.19×10^136）'; el.className = 'num-preview bad'; }
   else            { el.textContent = '＝ ' + fmtExact(v) + ' 円'; el.className = 'num-preview'; }
 }
 
