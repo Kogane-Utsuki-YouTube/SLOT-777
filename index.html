@@ -79,6 +79,12 @@ input:focus{outline:2px solid var(--gold)}
 #bet-amt{width:170px;text-align:right}
 .num-preview{flex-basis:100%;width:100%;text-align:center;font-size:.8rem;color:var(--cyan);min-height:1.2em;word-break:break-all;margin-top:2px}
 .num-preview.bad{color:var(--red)}
+.transfer-note{font-size:.8rem;color:#ffb070;margin-bottom:10px;line-height:1.5}
+.search-help{font-size:.75rem;color:var(--muted);margin:6px 0}
+.search-results{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;font-size:.85rem;min-height:1.5em}
+.transfer-target{font-size:.9rem;color:var(--cyan);margin:8px 0}
+.transfer-msg{font-size:.85rem;margin-top:8px;min-height:1.2em}
+.transfer-err{color:var(--red)}
 .fmt-btn{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:4px 10px;border-radius:6px;font-size:.8rem}
 .fmt-btn:hover{border-color:var(--gold);color:var(--gold)}
 .fmt-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(240,192,64,.12);font-weight:700}
@@ -220,6 +226,24 @@ input:focus{outline:2px solid var(--gold)}
       <thead><tr><th>役名</th><th>絵柄</th><th style="text-align:right">倍率</th></tr></thead>
       <tbody id="wc-body"></tbody>
     </table>
+  </div>
+
+  <div class="info-section transfer-section">
+    <h3>💸 送金（手数料3%・失敗確率2%）</h3>
+    <div class="transfer-note">成功時は送金額の97%が相手に届きます（残り3%は手数料）。2%の確率で失敗し、送金額の40%が返却、60%が消滅します。</div>
+    <div class="loan-row">
+      <input type="text" id="search-expr" autocomplete="off" placeholder="例: 名前:ko AND 残高>=1億" style="flex:1;min-width:220px">
+      <button class="btn-primary" onclick="doUserSearch()">検索</button>
+    </div>
+    <div class="search-help">条件: 名前:文字 ／ 残高・総獲得・総ベット・プレイ回数 と &gt;= &lt;= &gt; &lt; = ／ AND・OR・NOT・( )</div>
+    <div id="search-results" class="search-results"></div>
+    <div id="transfer-target" class="transfer-target">送金先: 未選択</div>
+    <div class="loan-row">
+      <input type="text" id="transfer-amt" autocomplete="off" placeholder="送金額（例: 1億5000万）" oninput="updateTransferPreview()" style="flex:1;min-width:220px">
+      <button class="btn-success" onclick="doTransfer()">送金する</button>
+    </div>
+    <div id="transfer-preview" class="num-preview"></div>
+    <div id="transfer-msg" class="transfer-msg"></div>
   </div>
 
   <div class="loan-section">
@@ -716,6 +740,171 @@ function renderLoans() {
     tick();
     loanTimers[l.id] = setInterval(tick, 1000);
   });
+}
+
+// ── 検索式パーサー ──────────────────────────────────────
+// 例: 名前:ko AND 残高>=1億 / (名前:a OR 名前:b) AND NOT プレイ回数<10
+const SEARCH_FIELDS = {
+  '残高':'balance', 'balance':'balance',
+  '総獲得':'won', 'won':'won',
+  '総ベット':'bet', 'bet':'bet',
+  'プレイ回数':'plays', '回数':'plays', 'plays':'plays',
+};
+const SEARCH_OPS = { '>=':'>=', '≧':'>=', '<=':'<=', '≦':'<=', '>':'>', '<':'<', '=':'=', '＝':'=' };
+const SEARCH_OP_KEYS = Object.keys(SEARCH_OPS).sort((a, b) => b.length - a.length);
+
+function tokenizeSearch(src) {
+  const out = []; let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '(' || c === '（') { out.push({ t: '(' }); i++; continue; }
+    if (c === ')' || c === '）') { out.push({ t: ')' }); i++; continue; }
+    let j = i;
+    while (j < src.length && !/[\s()（）]/.test(src[j])) j++;
+    const word = src.slice(i, j); i = j;
+    const up = word.toUpperCase();
+    if (up === 'AND' || word === 'かつ')        out.push({ t: 'AND' });
+    else if (up === 'OR' || word === 'または')  out.push({ t: 'OR' });
+    else if (up === 'NOT' || word === '除外')   out.push({ t: 'NOT' });
+    else out.push({ t: 'atom', v: word });
+  }
+  return out;
+}
+
+function parseSearchAtom(word) {
+  let m = word.match(/^(名前|name)[:：](.+)$/i);
+  if (m) return { op: 'name', v: m[2] };
+  m = word.match(new RegExp('^(.+?)(' + SEARCH_OP_KEYS.join('|') + ')(.+)$'));
+  if (m) {
+    const field = SEARCH_FIELDS[m[1]];
+    if (!field) throw new Error('不明な項目: ' + m[1]);
+    const v = parseJpNumber(m[3]);
+    if (v === null) throw new Error('数値を解釈できません: ' + m[3]);
+    return { op: 'cmp', f: field, c: SEARCH_OPS[m[2]], v };
+  }
+  return { op: 'name', v: word };   // 演算子のない語は名前の部分一致
+}
+
+function parseSearchExpr(src) {
+  const toks = tokenizeSearch(src);
+  if (!toks.length) throw new Error('検索条件を入力してください');
+  let p = 0;
+  const eat = t => { if (toks[p] && toks[p].t === t) { p++; return true; } return false; };
+  function parseOr()  { let n = parseAnd(); while (eat('OR')) n = { op: 'or', a: n, b: parseAnd() }; return n; }
+  function parseAnd() { let n = parseNot(); while (eat('AND')) n = { op: 'and', a: n, b: parseNot() }; return n; }
+  function parseNot() { if (eat('NOT')) return { op: 'not', a: parseNot() }; return parsePrimary(); }
+  function parsePrimary() {
+    const k = toks[p];
+    if (!k) throw new Error('条件が途中で終わっています');
+    if (eat('(')) { const n = parseOr(); if (!eat(')')) throw new Error('")" が足りません'); return n; }
+    if (k.t === 'atom') { p++; return parseSearchAtom(k.v); }
+    throw new Error('条件の書き方が正しくありません');
+  }
+  const tree = parseOr();
+  if (p !== toks.length) throw new Error('条件の書き方が正しくありません');
+  return tree;
+}
+
+// 送金額の内訳（SQLと同じ計算）
+function calcTransferSplit(amtStr) {
+  const a = BigInt(amtStr);
+  const recv = a * 97n / 100n;
+  const refund = a * 40n / 100n;
+  return { fee: a - recv, recv, refund, lost: a - refund };
+}
+
+// ── 送金 ──────────────────────────────────────────────
+let selectedRecipient = null;
+
+function setTransferMsg(text, ok) {
+  const el = document.getElementById('transfer-msg');
+  el.textContent = text;
+  el.style.color = ok ? 'var(--green)' : 'var(--red)';
+}
+
+async function doUserSearch() {
+  const box = document.getElementById('search-results');
+  let tree;
+  try {
+    tree = parseSearchExpr(document.getElementById('search-expr').value);
+  } catch (e) {
+    box.textContent = '';
+    box.innerHTML = '';
+    const err = document.createElement('span');
+    err.className = 'transfer-err';
+    err.textContent = e.message;
+    box.appendChild(err);
+    return;
+  }
+  box.textContent = '検索中…';
+  const { data, error } = await db.rpc('search_users', { p_filter: tree });
+  box.textContent = '';
+  if (error) { box.textContent = '検索に失敗しました: ' + error.message; return; }
+  const names = Array.isArray(data) ? data : [];
+  if (!names.length) { box.textContent = '条件に合うユーザーがいません'; return; }
+  names.forEach(name => {
+    const b = document.createElement('button');
+    b.className = 'btn-primary btn-sm';
+    b.textContent = name;
+    b.onclick = () => selectRecipient(name);
+    box.appendChild(b);
+  });
+}
+
+function selectRecipient(name) {
+  selectedRecipient = name;
+  document.getElementById('transfer-target').textContent = '送金先: ' + name;
+}
+
+function updateTransferPreview() {
+  const el = document.getElementById('transfer-preview');
+  const raw = document.getElementById('transfer-amt').value.trim();
+  if (!raw) { el.textContent = ''; el.className = 'num-preview'; return; }
+  const amt = parseJpNumber(raw);
+  if (amt === null) { el.textContent = '⚠ 送金額の形式が正しくありません'; el.className = 'num-preview bad'; return; }
+  if (BigInt(amt) < 100n) { el.textContent = '⚠ 送金額は100円以上です'; el.className = 'num-preview bad'; return; }
+  const s = calcTransferSplit(amt);
+  el.textContent = '成功時(98%): 相手に ' + fmt(s.recv) + ' 円（手数料 ' + fmt(s.fee) + ' 円）　／　'
+    + '失敗時(2%): 返却 ' + fmt(s.refund) + ' 円・消滅 ' + fmt(s.lost) + ' 円';
+  el.className = 'num-preview';
+}
+
+function transferErrorText(msg) {
+  const map = {
+    insufficient_funds: '残高が足りません',
+    recipient_not_found: '送金先が見つかりません',
+    self_transfer: '自分には送金できません',
+    invalid_amount: '送金額が正しくありません（100円以上）',
+    not_logged_in: 'ログインしてください',
+  };
+  return map[msg] || ('エラー: ' + msg);
+}
+
+async function doTransfer() {
+  if (!selectedRecipient) return setTransferMsg('送金先を検索して選んでください', false);
+  const raw = document.getElementById('transfer-amt').value.trim();
+  const amt = parseJpNumber(raw);
+  if (!raw || amt === null) return setTransferMsg('送金額の形式が正しくありません', false);
+  if (BigInt(amt) < 100n) return setTransferMsg('送金額は100円以上です', false);
+
+  const s = calcTransferSplit(amt);
+  const ok = confirm(
+    selectedRecipient + ' に ' + fmt(amt) + ' 円を送金します。\n\n' +
+    '成功時(98%): 相手に ' + fmt(s.recv) + ' 円（手数料 ' + fmt(s.fee) + ' 円）\n' +
+    '失敗時(2%): 返却 ' + fmt(s.refund) + ' 円 / 消滅 ' + fmt(s.lost) + ' 円\n\nよろしいですか？');
+  if (!ok) return;
+
+  setTransferMsg('送金中…', true);
+  const { data, error } = await db.rpc('transfer_money', { p_recipient_username: selectedRecipient, p_amount: amt });
+  if (error) return setTransferMsg(transferErrorText(error.message), false);
+  if (data && data.success) {
+    setTransferMsg('送金成功！ ' + fmt(data.received) + ' 円が ' + selectedRecipient + ' に届きました（手数料 ' + fmt(data.fee) + ' 円）', true);
+  } else {
+    setTransferMsg('送金に失敗しました。返却 ' + fmt(data.refunded) + ' 円 / 消滅 ' + fmt(data.lost) + ' 円', false);
+  }
+  await loadUserData();
+  updateTransferPreview();
 }
 
 // ── Events ──
