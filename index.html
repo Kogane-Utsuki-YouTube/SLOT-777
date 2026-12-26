@@ -142,6 +142,8 @@ input:focus{outline:2px solid var(--gold)}
   .reel{width:80px;height:100px}
   .reel-num{font-size:2.8rem}
 }
+.cal-stats{display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem;margin-bottom:6px;align-items:center}
+.cal-note{font-size:.75rem;color:var(--muted);margin-bottom:8px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -285,6 +287,30 @@ input:focus{outline:2px solid var(--gold)}
     </div>
     <div id="transfer-preview" class="num-preview"></div>
     <div id="transfer-msg" class="transfer-msg"></div>
+  </div>
+
+  <div class="info-section cal-section">
+    <h3>💱 カリマイル市場（1Cal = 市場価格）</h3>
+    <div class="cal-stats">
+      <span>市場価格: <strong id="cal-price" style="color:var(--gold)">-</strong></span>
+      <span>保有: <strong id="cal-my" style="color:var(--cyan)">-</strong></span>
+      <span id="cal-value" style="color:var(--muted)"></span>
+      <span>手数料: <span id="cal-fee">-</span></span>
+    </div>
+    <div class="cal-note">価格は毎分、±2000不可思議円の範囲でランダムに動きます。売買や管理者の発行によっても変わります。</div>
+    <div class="cond-row">
+      <span class="cond-label">買う（円）</span>
+      <input type="text" id="cal-buy-amt" autocomplete="off" placeholder="例: 1無量大数無量大数" oninput="updateCalPreview()" style="flex:1;min-width:180px">
+      <button class="btn-success" onclick="doCalBuy()">買う</button>
+    </div>
+    <div class="num-preview" id="cal-buy-preview"></div>
+    <div class="cond-row">
+      <span class="cond-label">売る（Cal）</span>
+      <input type="text" id="cal-sell-amt" autocomplete="off" placeholder="例: 1無量大数" oninput="updateCalPreview()" style="flex:1;min-width:180px">
+      <button class="btn-danger" onclick="doCalSell()">売る</button>
+    </div>
+    <div class="num-preview" id="cal-sell-preview"></div>
+    <div id="cal-msg" class="transfer-msg"></div>
   </div>
 
   <div class="loan-section">
@@ -569,10 +595,11 @@ async function doLogout() {
 async function enterGame() {
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('game-screen').classList.remove('hidden');
-  await Promise.all([loadUserData(), loadMachines(), loadWinConds(), loadJackpot(), loadLoans()]);
+  await Promise.all([loadUserData(), loadMachines(), loadWinConds(), loadJackpot(), loadLoans(), loadCal()]);
   checkEvent();
   setInterval(loadJackpot, 10000);
   setInterval(checkEvent, 15000);
+  setInterval(loadCal, 60000);
 }
 
 async function loadUserData() {
@@ -929,6 +956,92 @@ async function doTransfer() {
   }
   await loadUserData();
   updateTransferPreview();
+}
+
+// ── カリマイル市場 ──────────────────────────────────
+let calState = null;
+
+async function loadCal() {
+  const { data, error } = await db.rpc('get_cal_state');
+  if (error || !data) return;
+  calState = data;
+  document.getElementById('cal-price').textContent = fmt(data.price) + ' 円';
+  document.getElementById('cal-my').textContent = fmt(data.my_cal) + ' Cal';
+  document.getElementById('cal-value').textContent = '（' + fmt(BigInt(data.my_cal) * BigInt(data.price)) + ' 円相当）';
+  document.getElementById('cal-fee').textContent = data.fee_pct + '%';
+  updateCalPreview();
+}
+
+function setCalMsg(text, ok) {
+  const el = document.getElementById('cal-msg');
+  el.textContent = text;
+  el.style.color = ok ? 'var(--green)' : 'var(--red)';
+}
+
+function calErrText(msg) {
+  const map = {
+    insufficient_funds: '残高が足りません',
+    insufficient_cal: 'カリマイルが足りません',
+    invalid_amount: '金額が正しくありません（買うのは100円以上、売るのは1Cal以上）',
+    not_logged_in: 'ログインしてください',
+  };
+  return map[msg] || ('エラー: ' + msg);
+}
+
+// SQLと同じ計算（手数料は0.1%刻みまで）
+function updateCalPreview() {
+  const s = calState;
+  if (!s) return;
+  const Y = BigInt(s.yen), C = BigInt(s.cal);
+  const pct = BigInt(Math.round(parseFloat(s.fee_pct) * 1000));
+  const feeOf = x => x * pct / 100000n;
+
+  const buyRaw = document.getElementById('cal-buy-amt').value.trim();
+  const buyEl = document.getElementById('cal-buy-preview');
+  const yen = parseJpNumber(buyRaw);
+  if (!buyRaw) { buyEl.textContent = ''; buyEl.className = 'num-preview'; }
+  else if (yen === null || BigInt(yen) < 100n) { buyEl.textContent = '⚠ 買う金額は100円以上で入力してください'; buyEl.className = 'num-preview bad'; }
+  else {
+    const y = BigInt(yen), fee = feeOf(y), net = y - fee;
+    const out = C * net / (Y + net);
+    buyEl.textContent = out > 0n ? '受取: ' + fmt(out) + ' Cal（手数料 ' + fmt(fee) + ' 円）' : '⚠ この金額では1Calも買えません';
+    buyEl.className = out > 0n ? 'num-preview' : 'num-preview bad';
+  }
+
+  const sellRaw = document.getElementById('cal-sell-amt').value.trim();
+  const sellEl = document.getElementById('cal-sell-preview');
+  const cal = parseJpNumber(sellRaw);
+  if (!sellRaw) { sellEl.textContent = ''; sellEl.className = 'num-preview'; }
+  else if (cal === null || BigInt(cal) < 1n) { sellEl.textContent = '⚠ 売るCalは1以上で入力してください'; sellEl.className = 'num-preview bad'; }
+  else {
+    const k = BigInt(cal), gross = Y * k / (C + k), fee = feeOf(gross);
+    sellEl.textContent = '受取: ' + fmt(gross - fee) + ' 円（手数料 ' + fmt(fee) + ' 円）';
+    sellEl.className = 'num-preview';
+  }
+}
+
+async function doCalBuy() {
+  const raw = document.getElementById('cal-buy-amt').value.trim();
+  const yen = parseJpNumber(raw);
+  if (!raw || yen === null || BigInt(yen) < 100n) return setCalMsg('買う金額の形式が正しくありません（100円以上）', false);
+  setCalMsg('購入中…', true);
+  const { data, error } = await db.rpc('buy_cal', { p_yen: yen });
+  if (error) return setCalMsg(calErrText(error.message), false);
+  setCalMsg('購入しました: ' + fmt(data.cal) + ' Cal（手数料 ' + fmt(data.fee) + ' 円）', true);
+  document.getElementById('cal-buy-amt').value = '';
+  await Promise.all([loadUserData(), loadCal()]);
+}
+
+async function doCalSell() {
+  const raw = document.getElementById('cal-sell-amt').value.trim();
+  const cal = parseJpNumber(raw);
+  if (!raw || cal === null || BigInt(cal) < 1n) return setCalMsg('売るCalの形式が正しくありません（1以上）', false);
+  setCalMsg('売却中…', true);
+  const { data, error } = await db.rpc('sell_cal', { p_cal: cal });
+  if (error) return setCalMsg(calErrText(error.message), false);
+  setCalMsg('売却しました: ' + fmt(data.yen) + ' 円（手数料 ' + fmt(data.fee) + ' 円）', true);
+  document.getElementById('cal-sell-amt').value = '';
+  await Promise.all([loadUserData(), loadCal()]);
 }
 
 // ── Events ──
