@@ -150,6 +150,15 @@ input:focus{outline:2px solid var(--gold)}
 .range-btn.active{border-color:var(--gold);color:var(--gold)}
 .cal-chart{min-height:120px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:6px}
 .cal-chart svg{display:block;width:100%;height:auto}
+.pnl-main{font-size:1.1rem;margin-bottom:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.pnl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:8px}
+.pnl-grid div{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px}
+.pnl-grid span{display:block;font-size:.75rem;color:var(--muted)}
+.pnl-grid strong{word-break:break-all;font-size:.85rem}
+.pnl-history{font-size:.8rem;max-height:170px;overflow-y:auto}
+.pnl-row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding:3px 0}
+.pos{color:var(--green)}
+.neg{color:var(--red)}
 </style>
 </head>
 <body>
@@ -326,6 +335,21 @@ input:focus{outline:2px solid var(--gold)}
     <div id="cal-chart" class="cal-chart"></div>
     <div id="cal-chart-info" class="cal-note"></div>
     <div id="cal-msg" class="transfer-msg"></div>
+  </div>
+
+  <div class="info-section pnl-section">
+    <h3>📊 損益</h3>
+    <div class="pnl-main"><span>損益</span><strong id="pnl-value">-</strong></div>
+    <div class="pnl-grid">
+      <div><span>所持金</span><strong id="pnl-yen">-</strong></div>
+      <div><span>カリマイル評価額</span><strong id="pnl-cal">-</strong></div>
+      <div><span>未返済（返済額）</span><strong id="pnl-debt">-</strong></div>
+      <div><span>純資産</span><strong id="pnl-net">-</strong></div>
+      <div><span>基準（初期資金）</span><strong id="pnl-base">-</strong></div>
+    </div>
+    <div class="cal-note">損益 ＝ 純資産 − 基準。カリマイルは現在の市場価格で評価しています（売るまで確定しません）。</div>
+    <div class="chart-head"><span>最近の記録（10分ごと）</span></div>
+    <div id="pnl-history" class="pnl-history"></div>
   </div>
 
   <div class="loan-section">
@@ -615,6 +639,7 @@ async function enterGame() {
   setInterval(loadJackpot, 10000);
   setInterval(checkEvent, 15000);
   setInterval(loadCal, 60000);
+  setInterval(loadPnl, 60000);
 }
 
 async function loadUserData() {
@@ -631,6 +656,7 @@ async function loadUserData() {
     return;
   }
   updateUI();
+  loadPnl();
 }
 function updateUI() {
   if (!userData) return;
@@ -1134,6 +1160,41 @@ function drawCalChart(raw) {
   s.forEach(q => { if (BigInt(q.p) > BigInt(hi.p)) hi = q; if (BigInt(q.p) < BigInt(lo.p)) lo = q; });
   info.textContent = '現在: ' + fmt(last.p) + ' 円/Cal（開始時点から ' + last.pct.toFixed(2) + '%）　'
     + '期間の最高: ' + fmt(hi.p) + ' 円　最安: ' + fmt(lo.p) + ' 円';
+}
+
+// ── 損益 ──────────────────────────────────────────────
+function signedYen(text) {
+  const t = String(text);
+  return (t.startsWith('-') ? '' : '+') + fmt(t) + ' 円';
+}
+
+async function loadPnl() {
+  const { data, error } = await db.rpc('get_my_pnl');
+  if (error || !data) return;
+  const v = document.getElementById('pnl-value');
+  v.textContent = signedYen(data.pnl);
+  v.className = toBigInt(data.pnl) >= 0n ? 'pos' : 'neg';
+  document.getElementById('pnl-yen').textContent = fmt(data.yen) + ' 円';
+  document.getElementById('pnl-cal').textContent = fmt(data.cal_value) + ' 円';
+  document.getElementById('pnl-debt').textContent = fmt(data.debt) + ' 円';
+  document.getElementById('pnl-net').textContent = fmt(data.net_worth) + ' 円';
+  document.getElementById('pnl-base').textContent = fmt(data.base) + ' 円';
+
+  const hist = document.getElementById('pnl-history');
+  hist.textContent = '';
+  const rows = Array.isArray(data.history) ? data.history.slice().reverse() : [];
+  if (!rows.length) { hist.textContent = 'まだ記録がありません（10分ごとに記録されます）'; return; }
+  rows.forEach(h => {
+    const row = document.createElement('div');
+    row.className = 'pnl-row';
+    const time = document.createElement('span');
+    time.textContent = new Date(h.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const val = document.createElement('span');
+    val.textContent = signedYen(h.pnl);
+    val.className = toBigInt(h.pnl) >= 0n ? 'pos' : 'neg';
+    row.append(time, val);
+    hist.appendChild(row);
+  });
 }
 
 // ── Events ──
