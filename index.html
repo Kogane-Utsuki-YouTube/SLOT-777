@@ -144,6 +144,12 @@ input:focus{outline:2px solid var(--gold)}
 }
 .cal-stats{display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem;margin-bottom:6px;align-items:center}
 .cal-note{font-size:.75rem;color:var(--muted);margin-bottom:8px;line-height:1.5}
+.chart-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:.85rem;color:var(--muted);margin:12px 0 4px}
+.range-group{display:flex;gap:4px;flex-wrap:wrap}
+.range-btn{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:3px 9px;border-radius:6px;font-size:.75rem}
+.range-btn.active{border-color:var(--gold);color:var(--gold)}
+.cal-chart{min-height:120px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:6px}
+.cal-chart svg{display:block;width:100%;height:auto}
 </style>
 </head>
 <body>
@@ -310,6 +316,15 @@ input:focus{outline:2px solid var(--gold)}
       <button class="btn-danger" onclick="doCalSell()">売る</button>
     </div>
     <div class="num-preview" id="cal-sell-preview"></div>
+    <div class="chart-head">
+      <span>📈 市場の増減（直近1日・開始時点からの変化率）</span>
+      <span class="range-group">
+        <button class="range-btn" data-min="60" onclick="setCalRange(60)">1時間</button>
+        <button class="range-btn active" data-min="1440" onclick="setCalRange(1440)">1日</button>
+      </span>
+    </div>
+    <div id="cal-chart" class="cal-chart"></div>
+    <div id="cal-chart-info" class="cal-note"></div>
     <div id="cal-msg" class="transfer-msg"></div>
   </div>
 
@@ -970,6 +985,7 @@ async function loadCal() {
   document.getElementById('cal-value').textContent = '（' + fmt(BigInt(data.my_cal) * BigInt(data.price)) + ' 円相当）';
   document.getElementById('cal-fee').textContent = data.fee_pct + '%';
   updateCalPreview();
+  loadCalChart();
 }
 
 function setCalMsg(text, ok) {
@@ -1042,6 +1058,65 @@ async function doCalSell() {
   setCalMsg('売却しました: ' + fmt(data.yen) + ' 円（手数料 ' + fmt(data.fee) + ' 円）', true);
   document.getElementById('cal-sell-amt').value = '';
   await Promise.all([loadUserData(), loadCal()]);
+}
+
+// ── 市場の増減グラフ ──────────────────────────────
+let calRange = 1440;
+
+function setCalRange(min) {
+  calRange = min;
+  document.querySelectorAll('.range-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.min) === min));
+  loadCalChart();
+}
+
+// 開始時点からの変化率（%）。価格は整数文字列
+function calPctSeries(pts) {
+  const p0 = BigInt(pts[0].p);
+  return pts.map(q => {
+    const r = Number(BigInt(q.p) * 1000000n / p0) / 1000000;
+    return { t: q.t, pct: (r - 1) * 100, p: q.p };
+  });
+}
+
+async function loadCalChart() {
+  const { data, error } = await db.rpc('get_cal_history', { p_minutes: calRange });
+  if (error || !Array.isArray(data)) return;
+  drawCalChart(data);
+}
+
+function drawCalChart(raw) {
+  const box = document.getElementById('cal-chart');
+  const info = document.getElementById('cal-chart-info');
+  if (raw.length < 2) {
+    box.textContent = 'まだデータが集まっていません（毎分記録されます）';
+    info.textContent = '';
+    return;
+  }
+  const s = calPctSeries(raw);
+  const W = 640, H = 220, L = 56, R = 14, T = 14, B = 28;
+  const t0 = s[0].t, t1 = s[s.length - 1].t;
+  let yMin = Math.min(0, ...s.map(q => q.pct)), yMax = Math.max(0, ...s.map(q => q.pct));
+  if (yMax - yMin < 1) { yMax += 1; yMin -= 1; }
+  const X = t => L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R);
+  const Y = v => T + (yMax - v) / (yMax - yMin) * (H - T - B);
+  const path = s.map((q, i) => (i ? 'L' : 'M') + X(q.t).toFixed(1) + ' ' + Y(q.pct).toFixed(1)).join(' ');
+  const last = s[s.length - 1];
+  const color = last.pct >= 0 ? '#30c060' : '#e03050';
+  const fmtT = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  let g = '';
+  [yMax, 0, yMin].filter((v, i, a) => a.indexOf(v) === i).forEach(v => {
+    g += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${v === 0 ? '#6868a0' : '#2a2a4a'}" stroke-dasharray="${v === 0 ? '' : '3 3'}"/>`
+       + `<text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" fill="#6868a0" font-size="11">${v.toFixed(1)}%</text>`;
+  });
+  g += `<text x="${L}" y="${H - 8}" fill="#6868a0" font-size="11">${fmtT(t0)}</text>`
+     + `<text x="${W - R}" y="${H - 8}" text-anchor="end" fill="#6868a0" font-size="11">${fmtT(t1)}</text>`;
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}<path d="${path}" fill="none" stroke="${color}" stroke-width="1.8"/></svg>`;
+
+  let hi = s[0], lo = s[0];
+  s.forEach(q => { if (BigInt(q.p) > BigInt(hi.p)) hi = q; if (BigInt(q.p) < BigInt(lo.p)) lo = q; });
+  info.textContent = '現在: ' + fmt(last.p) + ' 円/Cal（開始時点から ' + last.pct.toFixed(2) + '%）　'
+    + '期間の最高: ' + fmt(hi.p) + ' 円　最安: ' + fmt(lo.p) + ' 円';
 }
 
 // ── Events ──
