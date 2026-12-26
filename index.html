@@ -305,8 +305,8 @@ input:focus{outline:2px solid var(--gold)}
     </div>
     <div class="cal-note">価格は毎分、±2000不可思議円の範囲でランダムに動きます。売買や管理者の発行によっても変わります。</div>
     <div class="cond-row">
-      <span class="cond-label">買う（円）</span>
-      <input type="text" id="cal-buy-amt" autocomplete="off" placeholder="例: 1無量大数無量大数" oninput="updateCalPreview()" style="flex:1;min-width:180px">
+      <span class="cond-label">買う（Cal）</span>
+      <input type="text" id="cal-buy-amt" autocomplete="off" placeholder="例: 1無量大数" oninput="updateCalPreview()" style="flex:1;min-width:180px">
       <button class="btn-success" onclick="doCalBuy()">買う</button>
     </div>
     <div class="num-preview" id="cal-buy-preview"></div>
@@ -1004,7 +1004,22 @@ function calErrText(msg) {
   return map[msg] || ('エラー: ' + msg);
 }
 
-// SQLと同じ計算（手数料は0.1%刻みまで）
+// Cal数 k を買うのに必要な支払い額（SQLの buy_cal_amount と同じ計算、手数料は0.1%刻み）
+function calCostFor(s, k) {
+  const Y = BigInt(s.yen), C = BigInt(s.cal);
+  const pct = BigInt(Math.round(parseFloat(s.fee_pct) * 1000));
+  if (k <= 0n || k >= C) return null;
+  const feeOf = x => x * pct / 100000n;
+  const net = (k * Y + (C - k) - 1n) / (C - k);                              // ceil
+  let p = (net * 100000n + (100000n - pct) - 1n) / (100000n - pct);          // ceil
+  while (p - feeOf(p) < net) p++;
+  while (p > 100n && (p - 1n) - feeOf(p - 1n) >= net) p--;   // 1円減らして足りるなら減らす
+  if (p < 100n) p = 100n;
+  const fee = feeOf(p), n2 = p - fee;
+  return { p, fee, out: C * n2 / (Y + n2) };
+}
+
+// 表示用: 買うCal数から必要な円、売るCal数から受取円を計算（SQLと同じ式）
 function updateCalPreview() {
   const s = calState;
   if (!s) return;
@@ -1014,14 +1029,16 @@ function updateCalPreview() {
 
   const buyRaw = document.getElementById('cal-buy-amt').value.trim();
   const buyEl = document.getElementById('cal-buy-preview');
-  const yen = parseJpNumber(buyRaw);
+  const k = parseJpNumber(buyRaw);
   if (!buyRaw) { buyEl.textContent = ''; buyEl.className = 'num-preview'; }
-  else if (yen === null || BigInt(yen) < 100n) { buyEl.textContent = '⚠ 買う金額は100円以上で入力してください'; buyEl.className = 'num-preview bad'; }
+  else if (k === null || BigInt(k) < 1n) { buyEl.textContent = '⚠ 買うCalは1以上で入力してください'; buyEl.className = 'num-preview bad'; }
   else {
-    const y = BigInt(yen), fee = feeOf(y), net = y - fee;
-    const out = C * net / (Y + net);
-    buyEl.textContent = out > 0n ? '受取: ' + fmt(out) + ' Cal（手数料 ' + fmt(fee) + ' 円）' : '⚠ この金額では1Calも買えません';
-    buyEl.className = out > 0n ? 'num-preview' : 'num-preview bad';
+    const q = calCostFor(s, BigInt(k));
+    if (!q) { buyEl.textContent = '⚠ 市場にある量を超えています'; buyEl.className = 'num-preview bad'; }
+    else {
+      buyEl.textContent = '必要な円: ' + fmt(q.p) + ' 円（手数料 ' + fmt(q.fee) + ' 円）→ 受取: ' + fmt(q.out) + ' Cal';
+      buyEl.className = 'num-preview';
+    }
   }
 
   const sellRaw = document.getElementById('cal-sell-amt').value.trim();
@@ -1030,7 +1047,7 @@ function updateCalPreview() {
   if (!sellRaw) { sellEl.textContent = ''; sellEl.className = 'num-preview'; }
   else if (cal === null || BigInt(cal) < 1n) { sellEl.textContent = '⚠ 売るCalは1以上で入力してください'; sellEl.className = 'num-preview bad'; }
   else {
-    const k = BigInt(cal), gross = Y * k / (C + k), fee = feeOf(gross);
+    const kk = BigInt(cal), gross = Y * kk / (C + kk), fee = feeOf(gross);
     sellEl.textContent = '受取: ' + fmt(gross - fee) + ' 円（手数料 ' + fmt(fee) + ' 円）';
     sellEl.className = 'num-preview';
   }
@@ -1038,12 +1055,12 @@ function updateCalPreview() {
 
 async function doCalBuy() {
   const raw = document.getElementById('cal-buy-amt').value.trim();
-  const yen = parseJpNumber(raw);
-  if (!raw || yen === null || BigInt(yen) < 100n) return setCalMsg('買う金額の形式が正しくありません（100円以上）', false);
+  const k = parseJpNumber(raw);
+  if (!raw || k === null || BigInt(k) < 1n) return setCalMsg('買うCalの形式が正しくありません（1以上）', false);
   setCalMsg('購入中…', true);
-  const { data, error } = await db.rpc('buy_cal', { p_yen: yen });
+  const { data, error } = await db.rpc('buy_cal_amount', { p_cal: k });
   if (error) return setCalMsg(calErrText(error.message), false);
-  setCalMsg('購入しました: ' + fmt(data.cal) + ' Cal（手数料 ' + fmt(data.fee) + ' 円）', true);
+  setCalMsg('購入しました: ' + fmt(data.cal) + ' Cal（支払い ' + fmt(data.paid) + ' 円、手数料 ' + fmt(data.fee) + ' 円）', true);
   document.getElementById('cal-buy-amt').value = '';
   await Promise.all([loadUserData(), loadCal()]);
 }
