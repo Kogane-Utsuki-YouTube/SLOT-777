@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>競馬 — SLOT 777</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --bg:#0a0a0f; --bg2:#12121c; --bg3:#1a1a2e; --panel:#16213e;
+  --border:#2a2a4a; --gold:#f0c040; --gold2:#c89010; --red:#e03050;
+  --green:#30c060; --cyan:#40d0f0; --purple:#9060f0;
+  --text:#e8e8f0; --muted:#6868a0; --reel-bg:#0d0d1a;
+  font-family:'Hiragino Kaku Gothic Pro','メイリオ',monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center}
+.hidden{display:none!important}
+button{cursor:pointer;border:none;font-family:inherit;transition:opacity .15s,transform .1s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.4;cursor:default}
+input{font-family:inherit;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:8px 12px}
+input:focus{outline:2px solid var(--gold)}
+
+#event-banner{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  background:linear-gradient(90deg,var(--red),var(--purple),var(--red));
+  background-size:200% 100%;animation:banner-scroll 2s linear infinite;
+  color:#fff;font-size:1.1rem;font-weight:700;text-align:center;padding:10px;letter-spacing:.1em;
+}
+@keyframes banner-scroll{0%{background-position:0% 0}100%{background-position:200% 0}}
+
+#auth-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:24px;width:100%;padding:24px}
+.auth-logo{font-size:3rem;font-weight:900;letter-spacing:.15em;color:var(--gold);text-shadow:0 0 40px var(--gold2)}
+.auth-box{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:32px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
+.auth-tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:4px}
+.auth-tab{flex:1;background:none;color:var(--muted);padding:10px;font-size:.95rem;border-bottom:2px solid transparent}
+.auth-tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+.auth-box label{font-size:.85rem;color:var(--muted)}
+.auth-box input{width:100%}
+.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#000;font-weight:700;padding:12px;border-radius:8px;font-size:1rem;width:100%}
+#auth-msg{font-size:.85rem;text-align:center;min-height:1.2em}
+
+#game-screen{width:100%;max-width:900px;padding:24px 16px}
+.game-header{display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.game-logo{font-size:1.6rem;font-weight:900;color:var(--gold);letter-spacing:.1em}
+.balance-display{background:var(--bg2);border:1px solid var(--gold2);border-radius:8px;padding:8px 16px;font-size:.95rem;font-weight:700;color:var(--gold);max-width:340px;word-break:break-all;line-height:1.4}
+.btn-sm{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 14px;border-radius:6px;font-size:.85rem}
+
+.stats-row{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.stat-box{flex:1;min-width:140px;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:10px 14px;overflow:hidden}
+.stat-box .label{font-size:.75rem;color:var(--muted);margin-bottom:2px}
+.stat-box .value{font-size:.85rem;font-weight:700;color:var(--cyan);word-break:break-all;line-height:1.5}
+
+.jackpot-display{background:radial-gradient(ellipse at center,#2a0a0a 0%,var(--bg2) 100%);border:1px solid #e03050;border-radius:10px;padding:14px;text-align:center;margin-bottom:20px;box-shadow:0 0 20px rgba(255,64,64,.2)}
+.jackpot-display .jlabel{font-size:.8rem;color:#ff8080;letter-spacing:.15em}
+.jackpot-display .jvalue{font-size:1.4rem;font-weight:900;color:#ff4040;text-shadow:0 0 20px #ff4040;word-break:break-all;line-height:1.5}
+
+.machine-row{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.machine-row label{color:var(--muted);font-size:.9rem}
+.machine-row input[type=number]{width:80px;text-align:center}
+.machine-badge{font-size:.8rem;padding:4px 10px;border-radius:20px;background:var(--bg3);border:1px solid var(--border);color:var(--muted)}
+.machine-badge.high{background:rgba(144,96,240,.2);border-color:var(--purple);color:var(--purple)}
+
+.cabinet{background:linear-gradient(180deg,#1a1030 0%,#0d0a1a 100%);border:2px solid #3a2a60;border-radius:16px;padding:24px;margin-bottom:20px;box-shadow:0 0 40px rgba(144,96,240,.15)}
+.reels{display:flex;gap:16px;justify-content:center;margin-bottom:20px}
+.reel{width:100px;height:120px;background:var(--reel-bg);border:2px solid #2a1a50;border-radius:8px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.reel::before,.reel::after{content:'';position:absolute;left:0;right:0;height:24px;pointer-events:none;z-index:2}
+.reel::before{top:0;background:linear-gradient(to bottom,var(--reel-bg),transparent)}
+.reel::after{bottom:0;background:linear-gradient(to top,var(--reel-bg),transparent)}
+.reel-num{font-size:3.5rem;font-weight:900;color:#fff;text-shadow:0 0 20px rgba(255,255,255,.4);user-select:none}
+.reel.spinning .reel-num{animation:reel-spin .08s linear infinite}
+@keyframes reel-spin{0%{transform:translateY(-8px);opacity:.6}50%{transform:translateY(0);opacity:1}100%{transform:translateY(8px);opacity:.6}}
+.reel.win .reel-num{color:var(--gold);text-shadow:0 0 30px var(--gold)}
+.reel.jackpot .reel-num{color:#ff4040;text-shadow:0 0 40px #ff4040}
+
+.bet-row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+.bet-row label{color:var(--muted);font-size:.9rem}
+#bet-amt{width:170px;text-align:right}
+.num-preview{flex-basis:100%;width:100%;text-align:center;font-size:.8rem;color:var(--cyan);min-height:1.2em;word-break:break-all;margin-top:2px}
+.num-preview.bad{color:var(--red)}
+.transfer-note{font-size:.8rem;color:#ffb070;margin-bottom:10px;line-height:1.5}
+.search-help{font-size:.75rem;color:var(--muted);margin:6px 0}
+.search-results{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;font-size:.85rem;min-height:1.5em}
+.transfer-target{font-size:.9rem;color:var(--cyan);margin:8px 0}
+.transfer-msg{font-size:.85rem;margin-top:8px;min-height:1.2em}
+.transfer-err{color:var(--red)}
+.search-title{font-weight:700;color:var(--gold);font-size:.9rem;margin:12px 0 6px}
+.search-box{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.cond-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cond-label{color:var(--muted);font-size:.85rem;min-width:84px}
+.cond-select{padding:7px 8px}
+.cond-chips{display:flex;flex-wrap:wrap;gap:6px;min-height:1.5em}
+.cond-chip{background:rgba(144,96,240,.2);border:1px solid var(--purple);border-radius:20px;padding:3px 10px;font-size:.8rem;display:inline-flex;align-items:center;gap:6px}
+.chip-x{background:none;color:var(--purple);padding:0 2px;font-size:.95rem}
+.radio{font-size:.85rem;display:inline-flex;gap:4px;align-items:center;cursor:pointer}
+.fmt-btn{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:4px 10px;border-radius:6px;font-size:.8rem}
+.fmt-btn:hover{border-color:var(--gold);color:var(--gold)}
+.fmt-btn.active{border-color:var(--gold);color:var(--gold);background:rgba(240,192,64,.12);font-weight:700}
+.fmt-switch{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin:-6px 0 14px;font-size:.8rem;color:var(--muted)}
+.bet-presets{display:flex;gap:6px;flex-wrap:wrap}
+.btn-preset{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:6px 10px;border-radius:6px;font-size:.8rem}
+.btn-preset:hover{border-color:var(--gold);color:var(--gold)}
+
+.spin-btn{display:block;width:100%;margin-top:18px;background:linear-gradient(135deg,#6020e0,#9060f0);color:#fff;font-size:1.3rem;font-weight:900;padding:16px;border-radius:10px;letter-spacing:.15em;box-shadow:0 4px 20px rgba(144,96,240,.4)}
+.spin-btn:not(:disabled):hover{box-shadow:0 6px 30px rgba(144,96,240,.7)}
+.spin-btn.spinning{background:linear-gradient(135deg,#401090,#6030c0);animation:pulse-spin .5s ease-in-out infinite alternate}
+@keyframes pulse-spin{from{box-shadow:0 4px 20px rgba(144,96,240,.4)}to{box-shadow:0 4px 40px rgba(144,96,240,.8)}}
+
+.result-msg{margin-top:14px;text-align:center;font-size:1.1rem;font-weight:700;min-height:1.5em}
+.result-msg.win{color:var(--gold)}
+.result-msg.lose{color:var(--muted)}
+.result-msg.jackpot{color:#ff4040;font-size:1.5rem;animation:jp-glow 1s infinite alternate}
+@keyframes jp-glow{from{text-shadow:0 0 10px #ff4040}to{text-shadow:0 0 40px #ff4040,0 0 80px #ff4040}}
+
+.info-section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px}
+.info-section h3{font-size:.9rem;color:var(--muted);margin-bottom:10px}
+.wc-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.wc-table th{color:var(--muted);font-weight:600;text-align:left;padding:4px 8px}
+.wc-table td{padding:4px 8px;border-top:1px solid var(--border)}
+.wc-table td.mult{color:var(--gold);font-weight:700;text-align:right}
+
+.loan-section{background:var(--panel);border:1px solid #402020;border-radius:10px;padding:16px;margin-bottom:16px}
+.loan-section h3{font-size:.9rem;color:#c06060;margin-bottom:10px}
+.loan-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.loan-row input{width:160px}
+.btn-danger{background:rgba(224,48,80,.15);border:1px solid var(--red);color:var(--red);padding:8px 16px;border-radius:6px;font-size:.9rem}
+.btn-success{background:rgba(48,192,96,.15);border:1px solid var(--green);color:var(--green);padding:8px 16px;border-radius:6px;font-size:.9rem}
+.loan-active-list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.loan-item{background:var(--bg2);border:1px solid #402020;border-radius:6px;padding:8px 12px;display:flex;align-items:center;gap:10px;font-size:.85rem;flex-wrap:wrap}
+.loan-item .timer{font-weight:700}
+.loan-item .timer.urgent{color:var(--red);animation:blink .7s step-end infinite}
+@keyframes blink{50%{opacity:0}}
+
+#jackpot-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:300}
+#jackpot-overlay h1{font-size:3rem;font-weight:900;color:#ff4040;text-shadow:0 0 60px #ff4040;animation:jp-glow 1s infinite alternate;margin-bottom:20px}
+#jackpot-overlay p{font-size:1.3rem;color:var(--gold)}
+#jackpot-overlay button{margin-top:30px;background:var(--gold);color:#000;padding:12px 32px;border-radius:8px;font-weight:700;font-size:1rem}
+
+@media(max-width:600px){
+  .reels{gap:10px}
+  .reel{width:80px;height:100px}
+  .reel-num{font-size:2.8rem}
+}
+.cal-stats{display:flex;flex-wrap:wrap;gap:14px;font-size:.9rem;margin-bottom:6px;align-items:center}
+.cal-note{font-size:.75rem;color:var(--muted);margin-bottom:8px;line-height:1.5}
+.chart-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-size:.85rem;color:var(--muted);margin:12px 0 4px}
+.range-group{display:flex;gap:4px;flex-wrap:wrap}
+.range-btn{background:var(--bg3);border:1px solid var(--border);color:var(--muted);padding:3px 9px;border-radius:6px;font-size:.75rem}
+.range-btn.active{border-color:var(--gold);color:var(--gold)}
+.cal-chart{min-height:120px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:6px}
+.cal-chart svg{display:block;width:100%;height:auto}
+.pnl-main{font-size:1.1rem;margin-bottom:8px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.pnl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:8px}
+.pnl-grid div{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px}
+.pnl-grid span{display:block;font-size:.75rem;color:var(--muted)}
+.pnl-grid strong{word-break:break-all;font-size:.85rem}
+.pnl-history{font-size:.8rem;max-height:170px;overflow-y:auto}
+.pnl-row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);padding:3px 0}
+.pos{color:var(--green)}
+.neg{color:var(--red)}
+
+.hidden{display:none!important}
+
+.race-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:.95rem}
+.race-last{font-size:.85rem;color:var(--muted);margin-top:6px}
+.kind-switch{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:10px}
+.kind-btn{background:var(--bg3);color:var(--muted);padding:7px 18px;font-size:.9rem}
+.kind-btn.active{background:rgba(240,192,64,.15);color:var(--gold);font-weight:700}
+.num-btns{display:flex;gap:6px;flex-wrap:wrap}
+.num-btns button{background:var(--bg3);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:6px;font-size:.9rem}
+.num-btns button:hover{border-color:var(--gold);color:var(--gold)}
+.race-est{font-size:.85rem;color:var(--cyan);margin-top:6px;line-height:1.6;word-break:break-all}
+.rank-list{display:flex;flex-direction:column;gap:6px;font-size:.85rem}
+.rank-row{display:grid;grid-template-columns:28px 64px 1fr 92px;gap:8px;align-items:center;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+.rank-bar{height:8px;background:var(--bg3);border-radius:4px;overflow:hidden}
+.rank-bar span{display:block;height:100%;background:linear-gradient(90deg,var(--purple),var(--gold))}
+.rank-odds{text-align:right;color:var(--cyan);font-weight:700}
+.bet-row-item{display:flex;justify-content:space-between;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div style="width:100%;max-width:900px;padding:24px 16px">
+  <div class="game-header">
+    <div class="game-logo">🏇 競馬</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span class="balance-display" style="font-size:.9rem">💴 <span id="my-yen">-</span> 円</span>
+      <a class="btn-sm" href="index.html" style="text-decoration:none;display:inline-block">🎰 スロット</a>
+      <a class="btn-sm" href="cal.html" style="text-decoration:none;display:inline-block">💱 カリマイル</a>
+    </div>
+  </div>
+
+  <div class="fmt-switch"><span>数値の表示形式：</span>
+    <button class="fmt-btn" data-mode="plain" onclick="setNumFormat('plain')">従来</button>
+    <button class="fmt-btn" data-mode="sci" onclick="setNumFormat('sci')">指数表記</button>
+    <button class="fmt-btn" data-mode="jp" onclick="setNumFormat('jp')">日本語単位</button>
+  </div>
+
+  <div id="login-required" class="hidden">
+    <div class="info-section">ログインしていません。<a href="index.html" style="color:var(--gold)">index.html</a>でログインしてから開いてください。</div>
+  </div>
+
+  <div id="race-body" class="hidden">
+    <div class="info-section">
+      <div class="race-top">
+        <span>締切まで <strong id="race-remain" style="color:var(--gold)">-</strong></span>
+        <span id="race-status" class="cal-note"></span>
+      </div>
+      <div id="race-last" class="race-last"></div>
+    </div>
+
+    <div class="info-section">
+      <h3>🎫 馬券を買う</h3>
+      <div class="kind-switch">
+        <button id="btn-win" class="kind-btn active" onclick="setRaceKind('win')">単勝</button>
+        <button id="btn-tri" class="kind-btn" onclick="setRaceKind('tri')">3連単</button>
+      </div>
+
+      <div id="sel-win" class="cond-row">
+        <span class="cond-label">馬番</span>
+        <input type="text" id="win-num" inputmode="numeric" maxlength="1" autocomplete="off" placeholder="1〜7" oninput="updateRaceEstimate()" style="width:90px">
+        <div id="win-btns" class="num-btns"></div>
+      </div>
+
+      <div id="sel-tri" class="cond-row hidden">
+        <span class="cond-label">1着 / 2着 / 3着</span>
+        <input type="text" id="tri-1" inputmode="numeric" maxlength="1" autocomplete="off" placeholder="1着" oninput="updateRaceEstimate()" style="width:70px">
+        <input type="text" id="tri-2" inputmode="numeric" maxlength="1" autocomplete="off" placeholder="2着" oninput="updateRaceEstimate()" style="width:70px">
+        <input type="text" id="tri-3" inputmode="numeric" maxlength="1" autocomplete="off" placeholder="3着" oninput="updateRaceEstimate()" style="width:70px">
+      </div>
+      <div id="sel-msg" class="transfer-err"></div>
+
+      <div class="cond-row">
+        <span class="cond-label">賭け金</span>
+        <input type="text" id="race-stake" autocomplete="off" placeholder="例: 1億" oninput="updateRaceEstimate()" style="flex:1;min-width:160px">
+        <button id="race-bet-btn" class="btn-success" onclick="doRaceBet()">賭ける</button>
+      </div>
+      <div class="num-preview" id="race-stake-preview"></div>
+      <div id="race-est" class="race-est"></div>
+      <div id="race-msg" class="transfer-msg"></div>
+    </div>
+
+    <div class="info-section">
+      <h3>🔥 人気の馬ランキング（単勝の投票額）</h3>
+      <div id="race-rank"></div>
+    </div>
+
+    <div class="info-section">
+      <h3>このレースの自分の馬券</h3>
+      <div id="race-mybets" class="rank-list"></div>
+    </div>
+
+    <div class="info-section">
+      <h3>最近の結果</h3>
+      <div id="race-results" class="rank-list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL  = 'https://rjxezmjnnjdufpfafrmb.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_InRX-Mac4Mkjy24G0HiuqA_q7OGilUh';
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON);
+
+function toBigInt(n) {
+  if (n === null || n === undefined) return 0n;
+  try {
+    const s = String(n).split('.')[0].replace(/[^0-9\-]/g, '');
+    return s ? BigInt(s) : 0n;
+  } catch { return 0n; }
+}
+
+// ── 日本語単位つき数値入力パーサー ──────────────────────────
+// 例: "5万3000" "1億2345万" "3万5000無量大数" "1,000,000" "２兆"
+// 戻り値: 成功 → 整数の文字列 / 失敗 → null
+const JP_UNITS = {
+  '万':4n,'萬':4n,'億':8n,'兆':12n,'京':16n,'垓':20n,
+  '秭':24n,'𥝱':24n,'杼':24n,'穣':28n,'溝':32n,'澗':36n,'正':40n,'載':44n,
+  '極':48n,'恒河沙':52n,'阿僧祇':56n,'那由他':60n,'那由多':60n,
+  '不可思議':64n,'無量大数':68n,'無量大數':68n,
+};
+const JP_SMALL = { '十':10n, '百':100n, '千':1000n };
+const JP_NAMES = Object.keys(JP_UNITS).sort((a,b)=>b.length-a.length);
+const JP_SCALE = 8;                       // 小数は8桁まで（1.5万 など）
+const JP_SCALE_N = 10n ** BigInt(JP_SCALE);
+
+function parseJpNumber(input) {
+  if (input === null || input === undefined) return null;
+  // 上付き数字（10¹³⁶）は先に「^136」へ直す（NFKCだと「10136」になってしまうため）
+  const raw = String(input).replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,
+    m => '^' + Array.from(m).map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join(''));
+  let s = raw.normalize('NFKC').replace(/[,\s_円¥]/g, '');
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return s.replace(/^0+(?=\d)/, '');   // 普通の数字はそのまま
+
+  // 指数形式: 2.19×10^136 / 2.19*10^136 / 2.19x10^136 / 10^136
+  // 結果は整数でなければならない（円未満は不可）
+  const sci = s.match(/^(?:(\d+(?:\.\d+)?)[×x*·])?10\^(\d+)$/);
+  if (sci) {
+    const mant = sci[1] ?? '1';
+    const n = Number(sci[2]);
+    if (n > 5000) return null;                      // 桁数の上限（誤入力での固まり防止）
+    const [ip, fp = ''] = mant.split('.');
+    if (fp.length > n) return null;                 // 小数の桁が指数より多い → 端数が出る
+    const v = BigInt(ip + fp) * 10n ** BigInt(n - fp.length);
+    return v.toString();
+  }
+
+  // 字句解析
+  const tokens = [];
+  let i = 0;
+  while (i < s.length) {
+    const rest = s.slice(i);
+    let m = rest.match(/^\d+(?:\.\d+)?/);
+    if (m) {
+      const [ip, fp = ''] = m[0].split('.');
+      if (fp.length > JP_SCALE) return null;
+      tokens.push({ t: 'num', v: BigInt(ip) * JP_SCALE_N + BigInt(fp.padEnd(JP_SCALE, '0')) });
+      i += m[0].length; continue;
+    }
+    const big = JP_NAMES.find(n => rest.startsWith(n));
+    if (big) { tokens.push({ t: 'big', e: JP_UNITS[big] }); i += big.length; continue; }
+    const ch = Array.from(rest)[0];
+    if (JP_SMALL[ch]) { tokens.push({ t: 'small', v: JP_SMALL[ch] }); i += ch.length; continue; }
+    return null;                          // 解釈できない文字
+  }
+
+  // 構文解析
+  let total = 0n;          // 確定済みの合計（×SCALE）
+  let small = 0n;          // 十百千 の累計
+  let pending = null;      // 直前の数字
+  let lastExp = null;      // 直前に使った大きな単位の指数
+  let maxExp = null;       // これまでに使った最大の単位の指数
+
+  for (const k of tokens) {
+    if (k.t === 'num') {
+      if (pending !== null) return null;  // 数字が連続
+      pending = k.v;
+    } else if (k.t === 'small') {
+      small += (pending === null ? JP_SCALE_N : pending) * k.v;
+      pending = null;
+    } else {
+      const chunk = small + (pending ?? 0n);
+      const hasChunk = pending !== null || small > 0n;
+      const mul = 10n ** k.e;
+      if (maxExp === null || k.e > maxExp || (k.e === 68n && maxExp === 68n)) {   // 無量大数だけは重ね書き可（10^136以上）
+        // これまでの最大単位を超える：ここまでの全体が係数になる
+        // （5万3000無量大数 = (5万3000)×無量大数 / 20澗…5365無量大数 も同様）
+        let acc = total + chunk;
+        if (acc === 0n && !hasChunk) acc = JP_SCALE_N;   // 「万」単独 = 1万
+        total = acc * mul;
+        maxExp = k.e;
+      } else if (k.e < lastExp) {
+        // 降順：1億5000万 の 5000万 部分
+        if (!hasChunk) return null;
+        total += chunk * mul;
+      } else {
+        return null;                       // 同じ単位が2回
+      }
+      lastExp = k.e; small = 0n; pending = null;
+    }
+  }
+  total += small + (pending ?? 0n);
+  if (total % JP_SCALE_N !== 0n) return null;   // 円未満の端数は不可
+  return String(total / JP_SCALE_N);
+}
+
+
+// ── 数値の表示形式（従来 / 指数表記 / 日本語単位）──────────────
+const NUM_FORMAT_KEY = 'slotNumFormat';
+const JP_GROUP_UNITS = ['','万','億','兆','京','垓','秭','穣','溝','澗','正','載','極','恒河沙','阿僧祇','那由他','不可思議','無量大数'];
+const SUPERSCRIPT = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+const SCI_THRESHOLD_DIGITS = 13;   // 兆（10^12）以上で指数表記にする
+const JP_KEEP_GROUPS = 3;          // 日本語単位で残す4桁グループ数（それ以下は切り捨て→「約」）
+let numFormat = 'plain';           // 'plain' | 'sci' | 'jp'
+try { const saved = localStorage.getItem(NUM_FORMAT_KEY); if (['plain','sci','jp'].includes(saved)) numFormat = saved; } catch (e) {}
+let jackpotRaw = null;
+
+// 3桁区切り（従来表記）
+function fmtPlain(s) { return s.replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function fmtExact(n) {
+  if (n === null || n === undefined) return '0';
+  try {
+    let s = String(toBigInt(n)); const neg = s.startsWith('-'); if (neg) s = s.slice(1);
+    return (neg ? '-' : '') + fmtPlain(s);
+  } catch (e) { return String(n); }
+}
+
+// 指数表記: 2.66×10⁴¹（有効数字3桁・四捨五入）
+function fmtSci(s, force) {
+  if (!force && s.length < SCI_THRESHOLD_DIGITS) return fmtPlain(s);
+  let e = s.length - 1;
+  let r = (BigInt(s.slice(0, 4).padEnd(4, '0')) + 5n) / 10n;
+  if (r >= 1000n) { r = 100n; e += 1; }
+  const t = String(r);
+  const m = (t[0] + '.' + t.slice(1)).replace(/\.?0+$/, '');
+  return m + '×10' + String(e).split('').map(c => SUPERSCRIPT[+c]).join('');
+}
+
+// 日本語単位: 上位3グループ（4桁ずつ）まで。切り捨てがあれば「約」
+// 10^72以上は「係数＋無量大数」形式（例: 20澗3712溝…無量大数）、10^136以上は無量大数を重ねて表記
+function jpFormat(s) {
+  if (s === '0') return '0';
+  const K = JP_KEEP_GROUPS;
+  const split = str => { const out = []; for (let i = str.length; i > 0; i -= 4) out.unshift(str.slice(Math.max(0, i - 4), i)); return out; };
+  const render = (str, budget) => {
+    const gs = split(str), G = gs.length;
+    let text = '', used = 0, truncated = false;
+    for (let i = 0; i < G; i++) {
+      const v = String(Number(gs[i]));
+      if (used === 0 && v === '0') continue;                 // 先頭の0000は数えない
+      if (used >= budget) { truncated = gs.slice(i).some(g => /[1-9]/.test(g)); break; }
+      if (v !== '0') text += v + JP_GROUP_UNITS[G - 1 - i];
+      used++;
+    }
+    return { text, used, truncated };
+  };
+  // 72桁を超える分は68桁ずつ「無量大数」の段に分ける
+  //   v = ((top×無量大数 + b0)×無量大数 + b1)… → 「top無量大数b0無量大数b1…」
+  let topLen = s.length, n = 0;
+  while (topLen > 72) { topLen -= 68; n++; }
+  const r0 = render(s.slice(0, topLen), K);
+  let text = r0.text, budget = K - r0.used, truncated = r0.truncated;
+  if (truncated) {
+    text += '無量大数'.repeat(n);                           // 下位は切り捨て、桁の大きさだけ保つ
+  } else {
+    for (let i = 0; i < n; i++) {
+      const rr = render(s.slice(topLen + 68 * i, topLen + 68 * (i + 1)), budget);
+      text += '無量大数' + rr.text; budget -= rr.used;
+      if (rr.truncated) { truncated = true; text += '無量大数'.repeat(n - 1 - i); break; }
+    }
+  }
+  return (truncated ? '約' : '') + text;
+}
+
+// 画面表示用（現在の表示形式に従う）
+function fmt(n) {
+  if (n === null || n === undefined) return '0';
+  try {
+    let s = String(toBigInt(n)); const neg = s.startsWith('-'); if (neg) s = s.slice(1);
+    let out;
+    if (numFormat === 'sci')      out = fmtSci(s);
+    else if (numFormat === 'jp')  out = jpFormat(s);
+    else                          out = fmtPlain(s);
+    return (neg ? '-' : '') + out;
+  } catch (e) { return String(n); }
+}
+
+function setNumFormat(mode) {
+  numFormat = mode;
+  try { localStorage.setItem(NUM_FORMAT_KEY, mode); } catch (e) {}
+  syncFmtButtons();
+  if (typeof onNumFormatChanged === 'function') onNumFormatChanged();
+}
+function syncFmtButtons() {
+  document.querySelectorAll('.fmt-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === numFormat));
+}
+
+
+
+function onNumFormatChanged() {
+  if (raceState) renderRace();
+}
+syncFmtButtons();
+
+// ── 競馬の計算（SQL の race_tick / place_race_bet と同じ考え方）──
+// 馬券の選択を検証する。values: 入力欄の値の配列（単勝は1個、3連単は3個）
+function parseSelection(kind, values) {
+  const v = values.map(x => String(x).trim());
+  if (kind === 'win') {
+    if (v.length !== 1 || !/^[1-7]$/.test(v[0])) return { ok: false, err: '馬番は1〜7の数字を入力してください' };
+    return { ok: true, sel: v[0] };
+  }
+  if (v.length !== 3 || v.some(x => !/^[1-7]$/.test(x))) return { ok: false, err: '1着・2着・3着に、それぞれ1〜7の数字を入力してください' };
+  if (new Set(v).size !== 3) return { ok: false, err: '同じ馬番は選べません（重複しています）' };
+  return { ok: true, sel: v.join('-') };
+}
+
+// 投票額の合計（BigInt）
+function sumPools(obj) {
+  return Object.values(obj || {}).reduce((a, x) => a + BigInt(x), 0n);
+}
+
+// 人気の予想倍率（×100 の整数）: R × 総額 ÷ その馬の投票額。Rint = R×100
+function raceOddsX100(Rint, T, W) {
+  return W > 0n ? Rint * T / W : null;
+}
+
+// 賭け後の予想（的中時の払戻は税引後の目安）
+function raceEstimate({ Rint, taxI, T, W, stake }) {
+  const T2 = T + stake, W2 = W + stake;
+  return {
+    mx100: Rint * T2 / W2,
+    payout: stake * Rint * T2 * (100n - taxI) / (W2 * 100n * 100n),
+  };
+}
+
+
+// ── 画面 ──
+let raceState = null;
+let raceKind = 'win';
+let serverOffset = 0;
+let tickCount = 0;
+
+function setRaceMsg(text, ok) {
+  const el = document.getElementById('race-msg');
+  el.textContent = text;
+  el.style.color = ok ? 'var(--green)' : 'var(--red)';
+}
+
+function raceErrText(msg) {
+  const map = {
+    race_closed: '締め切りました（次のレースに賭けてください）',
+    insufficient_funds: '残高が足りません',
+    duplicate_selection: '同じ馬番は選べません（重複しています）',
+    invalid_selection: '馬番は1〜7の数字で入力してください',
+    invalid_amount: '賭け金は100円以上の数で入力してください',
+    not_logged_in: 'ログインしてください',
+  };
+  return map[msg] || ('エラー: ' + msg);
+}
+
+function buildWinButtons() {
+  const box = document.getElementById('win-btns');
+  for (let i = 1; i <= 7; i++) {
+    const b = document.createElement('button');
+    b.textContent = i + '番';
+    b.onclick = () => { document.getElementById('win-num').value = String(i); updateRaceEstimate(); };
+    box.appendChild(b);
+  }
+}
+
+function setRaceKind(k) {
+  raceKind = k;
+  document.getElementById('btn-win').classList.toggle('active', k === 'win');
+  document.getElementById('btn-tri').classList.toggle('active', k === 'tri');
+  document.getElementById('sel-win').classList.toggle('hidden', k !== 'win');
+  document.getElementById('sel-tri').classList.toggle('hidden', k !== 'tri');
+  updateRaceEstimate();
+}
+
+function currentInputs() {
+  return raceKind === 'win'
+    ? [document.getElementById('win-num').value]
+    : ['tri-1', 'tri-2', 'tri-3'].map(id => document.getElementById(id).value);
+}
+
+function remainMs() {
+  if (!raceState || !raceState.closes) return 0;
+  return Number(raceState.closes) - (Date.now() + serverOffset);
+}
+
+function rateNum(kind) {
+  return kind === 'win' ? raceState.rate_win : raceState.rate_tri;
+}
+
+function updateRaceEstimate() {
+  if (!raceState) return;
+  const inputs = currentInputs();
+  const sel = parseSelection(raceKind, inputs);
+  const msg = document.getElementById('sel-msg');
+  msg.textContent = (inputs.some(v => String(v).trim() !== '') && !sel.ok) ? sel.err : '';
+
+  const stakeRaw = document.getElementById('race-stake').value.trim();
+  const stake = parseJpNumber(stakeRaw);
+  const sp = document.getElementById('race-stake-preview');
+  if (!stakeRaw) sp.textContent = '';
+  else if (stake === null || BigInt(stake) < 100n) { sp.textContent = '⚠ 賭け金は100円以上で入力してください'; sp.className = 'num-preview bad'; }
+  else { sp.textContent = '＝ ' + fmtExact(stake) + ' 円'; sp.className = 'num-preview'; }
+
+  const R = rateNum(raceKind);
+  const Rint = BigInt(Math.round(parseFloat(R) * 100));
+  const taxI = BigInt(Math.round(parseFloat(raceState.tax)));
+  const pools = raceKind === 'win' ? raceState.pools_win : raceState.pools_tri;
+  const T = sumPools(pools);
+  const est = document.getElementById('race-est');
+  if (!sel.ok || stake === null || BigInt(stake) < 100n) {
+    est.textContent = '還元率（税抜き）: ' + R + '倍（' + (raceKind === 'win' ? '単勝' : '3連単') + '）';
+    return;
+  }
+  const W = BigInt(pools[sel.sel] || 0);
+  const e = raceEstimate({ Rint, taxI, T, W, stake: BigInt(stake) });
+  est.textContent = '還元率（税抜き）: ' + R + '倍 ／ 賭け後の予想倍率: ' + (Number(e.mx100) / 100).toFixed(2)
+    + '倍 ／ 的中時の払戻（税引後・目安）: ' + fmt(e.payout) + ' 円 （税率 ' + raceState.tax + '%）';
+}
+
+function renderRank() {
+  const box = document.getElementById('race-rank');
+  const Rint = BigInt(Math.round(parseFloat(raceState.rate_win) * 100));
+  const T = sumPools(raceState.pools_win);
+  const rows = raceState.horses.map(h => ({ id: h.id, name: h.name, W: BigInt(raceState.pools_win[h.id] || 0) }))
+    .sort((a, b) => (a.W === b.W ? a.id - b.id : (a.W > b.W ? -1 : 1)));
+  box.textContent = '';
+  rows.forEach((r, i) => {
+    const share = T > 0n ? Number(r.W * 10000n / T) / 100 : 0;
+    const odds = raceOddsX100(Rint, T, r.W);
+    const row = document.createElement('div');
+    row.className = 'rank-row';
+    row.innerHTML = '<span>' + (i + 1) + '</span>'
+      + '<span>' + r.name + '</span>'
+      + '<div><div class="rank-bar"><span style="width:' + share.toFixed(1) + '%"></span></div>'
+      + '<div style="font-size:.75rem;color:var(--muted)">' + fmt(r.W) + ' 円（' + share.toFixed(1) + '%）</div></div>'
+      + '<span class="rank-odds">' + (odds === null ? '—' : (Number(odds) / 100).toFixed(2) + '倍') + '</span>';
+    box.appendChild(row);
+  });
+}
+
+function renderMyBets() {
+  const box = document.getElementById('race-mybets');
+  box.textContent = '';
+  if (!raceState.my_bets.length) { box.textContent = 'まだ賭けていません'; return; }
+  raceState.my_bets.forEach(b => {
+    const row = document.createElement('div');
+    row.className = 'bet-row-item';
+    const left = document.createElement('span');
+    left.textContent = (b.kind === 'win' ? '単勝 ' : '3連単 ') + b.selection + '（賭け ' + fmt(b.stake) + ' 円）';
+    const right = document.createElement('span');
+    right.textContent = BigInt(toBigInt(b.payout)) > 0n ? '払戻 ' + fmt(b.payout) + ' 円' : '結果待ち';
+    row.append(left, right);
+    box.appendChild(row);
+  });
+}
+
+function renderResults() {
+  const box = document.getElementById('race-results');
+  box.textContent = '';
+  if (!raceState.results.length) { box.textContent = 'まだ結果がありません'; return; }
+  raceState.results.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'bet-row-item';
+    const t = new Date(r.t).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    const order = r.result.map((h, i) => (i + 1) + '着 ' + h + '番').join('　');
+    const a = document.createElement('span'); a.textContent = t;
+    const b = document.createElement('span'); b.textContent = order;
+    row.append(a, b);
+    box.appendChild(row);
+  });
+  const last = raceState.results[0];
+  document.getElementById('race-last').textContent = '前回の結果: ' + last.result.map((h, i) => (i + 1) + '着 ' + h + '番').join(' / ');
+}
+
+function renderRace() {
+  if (!raceState) return;
+  document.getElementById('my-yen').textContent = fmt(raceState.my_yen);
+  updateCountdown();
+  renderRank();
+  renderMyBets();
+  renderResults();
+  updateRaceEstimate();
+}
+
+function updateCountdown() {
+  if (!raceState) return;
+  const rem = remainMs();
+  const open = raceState.round_id !== null && rem > 0;
+  const el = document.getElementById('race-remain');
+  if (raceState.round_id === null) el.textContent = '準備中';
+  else el.textContent = rem > 0 ? Math.ceil(rem / 1000) + ' 秒' : '締切';
+  document.getElementById('race-status').textContent = open ? '賭け受付中（締切後は1分ごとのレースで結果が出ます）' : '締め切りました。結果を待っています';
+  document.getElementById('race-bet-btn').disabled = !open;
+}
+
+async function loadRace() {
+  const { data, error } = await db.rpc('get_race_state');
+  if (error || !data) { setRaceMsg('読み込みに失敗しました: ' + (error ? error.message : ''), false); return; }
+  raceState = data;
+  serverOffset = Number(data.now) - Date.now();
+  renderRace();
+}
+
+async function doRaceBet() {
+  const sel = parseSelection(raceKind, currentInputs());
+  if (!sel.ok) return setRaceMsg(sel.err, false);
+  const stakeRaw = document.getElementById('race-stake').value.trim();
+  const stake = parseJpNumber(stakeRaw);
+  if (!stakeRaw || stake === null || BigInt(stake) < 100n) return setRaceMsg('賭け金は100円以上の数で入力してください', false);
+  if (remainMs() <= 0) return setRaceMsg('締切を過ぎました', false);
+
+  const { data, error } = await db.rpc('place_race_bet', { p_kind: raceKind, p_selection: sel.sel, p_stake: stake });
+  if (error) return setRaceMsg(raceErrText(error.message), false);
+  setRaceMsg('賭けました: ' + (raceKind === 'win' ? '単勝 ' : '3連単 ') + sel.sel + ' に ' + fmt(stake) + ' 円', true);
+  document.getElementById('race-stake').value = '';
+  await loadRace();
+}
+
+// ── 起動 ──
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) {
+    document.getElementById('login-required').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('race-body').classList.remove('hidden');
+  buildWinButtons();
+  setRaceKind('win');
+  await loadRace();
+  setInterval(() => {
+    tickCount++;
+    updateCountdown();
+    if (tickCount % 3 === 0) loadRace();
+  }, 1000);
+})();
+
+db.auth.onAuthStateChange((event, session) => {
+  if (!session) location.href = 'index.html';
+});
+</script>
+</body>
+</html>
