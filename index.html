@@ -196,6 +196,7 @@ input:focus{outline:2px solid var(--gold)}
     <div class="game-logo">🎰 SLOT 777</div>
     <div style="display:flex;gap:12px;align-items:center">
       <div class="balance-display">💴 <span id="balance-val">0</span> 円</div>
+      <a class="btn-sm" href="cal.html" style="text-decoration:none;display:inline-block">💱 カリマイル</a>
       <button class="btn-sm" onclick="doLogout()">ログアウト</button>
     </div>
   </div>
@@ -302,39 +303,6 @@ input:focus{outline:2px solid var(--gold)}
     </div>
     <div id="transfer-preview" class="num-preview"></div>
     <div id="transfer-msg" class="transfer-msg"></div>
-  </div>
-
-  <div class="info-section cal-section">
-    <h3>💱 カリマイル市場（1Cal = 市場価格）</h3>
-    <div class="cal-stats">
-      <span>市場価格: <strong id="cal-price" style="color:var(--gold)">-</strong></span>
-      <span>保有: <strong id="cal-my" style="color:var(--cyan)">-</strong></span>
-      <span id="cal-value" style="color:var(--muted)"></span>
-      <span>手数料: <span id="cal-fee">-</span></span>
-    </div>
-    <div class="cal-note">価格は毎分、±2000不可思議円の範囲でランダムに動きます。売買や管理者の発行によっても変わります。</div>
-    <div class="cond-row">
-      <span class="cond-label">買う（Cal）</span>
-      <input type="text" id="cal-buy-amt" autocomplete="off" placeholder="例: 1無量大数" oninput="updateCalPreview()" style="flex:1;min-width:180px">
-      <button class="btn-success" onclick="doCalBuy()">買う</button>
-    </div>
-    <div class="num-preview" id="cal-buy-preview"></div>
-    <div class="cond-row">
-      <span class="cond-label">売る（Cal）</span>
-      <input type="text" id="cal-sell-amt" autocomplete="off" placeholder="例: 1無量大数" oninput="updateCalPreview()" style="flex:1;min-width:180px">
-      <button class="btn-danger" onclick="doCalSell()">売る</button>
-    </div>
-    <div class="num-preview" id="cal-sell-preview"></div>
-    <div class="chart-head">
-      <span>📈 市場の増減（直近1日・開始時点からの変化率）</span>
-      <span class="range-group">
-        <button class="range-btn" data-min="60" onclick="setCalRange(60)">1時間</button>
-        <button class="range-btn active" data-min="1440" onclick="setCalRange(1440)">1日</button>
-      </span>
-    </div>
-    <div id="cal-chart" class="cal-chart"></div>
-    <div id="cal-chart-info" class="cal-note"></div>
-    <div id="cal-msg" class="transfer-msg"></div>
   </div>
 
   <div class="info-section pnl-section">
@@ -634,11 +602,10 @@ async function doLogout() {
 async function enterGame() {
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('game-screen').classList.remove('hidden');
-  await Promise.all([loadUserData(), loadMachines(), loadWinConds(), loadJackpot(), loadLoans(), loadCal()]);
+  await Promise.all([loadUserData(), loadMachines(), loadWinConds(), loadJackpot(), loadLoans()]);
   checkEvent();
   setInterval(loadJackpot, 10000);
   setInterval(checkEvent, 15000);
-  setInterval(loadCal, 60000);
   setInterval(loadPnl, 60000);
 }
 
@@ -997,169 +964,6 @@ async function doTransfer() {
   }
   await loadUserData();
   updateTransferPreview();
-}
-
-// ── カリマイル市場 ──────────────────────────────────
-let calState = null;
-
-async function loadCal() {
-  const { data, error } = await db.rpc('get_cal_state');
-  if (error || !data) return;
-  calState = data;
-  document.getElementById('cal-price').textContent = fmt(data.price) + ' 円';
-  document.getElementById('cal-my').textContent = fmt(data.my_cal) + ' Cal';
-  document.getElementById('cal-value').textContent = '（' + fmt(toBigInt(data.my_cal) * toBigInt(data.price)) + ' 円相当）';
-  document.getElementById('cal-fee').textContent = data.fee_pct + '%';
-  updateCalPreview();
-  loadCalChart();
-}
-
-function setCalMsg(text, ok) {
-  const el = document.getElementById('cal-msg');
-  el.textContent = text;
-  el.style.color = ok ? 'var(--green)' : 'var(--red)';
-}
-
-function calErrText(msg) {
-  const map = {
-    insufficient_funds: '残高が足りません',
-    insufficient_cal: 'カリマイルが足りません',
-    invalid_amount: '金額が正しくありません（買うのは100円以上、売るのは1Cal以上）',
-    not_logged_in: 'ログインしてください',
-  };
-  return map[msg] || ('エラー: ' + msg);
-}
-
-// Cal数 k を買うのに必要な支払い額（SQLの buy_cal_amount と同じ計算、手数料は0.1%刻み）
-function calCostFor(s, k) {
-  const Y = toBigInt(s.yen), C = toBigInt(s.cal);
-  const pct = BigInt(Math.round(parseFloat(s.fee_pct) * 1000));
-  if (k <= 0n || k >= C) return null;
-  const feeOf = x => x * pct / 100000n;
-  const net = (k * Y + (C - k) - 1n) / (C - k);                              // ceil
-  let p = (net * 100000n + (100000n - pct) - 1n) / (100000n - pct);          // ceil
-  while (p - feeOf(p) < net) p++;
-  while (p > 100n && (p - 1n) - feeOf(p - 1n) >= net) p--;   // 1円減らして足りるなら減らす
-  if (p < 100n) p = 100n;
-  const fee = feeOf(p), n2 = p - fee;
-  return { p, fee, out: C * n2 / (Y + n2) };
-}
-
-// 表示用: 買うCal数から必要な円、売るCal数から受取円を計算（SQLと同じ式）
-function updateCalPreview() {
-  const s = calState;
-  if (!s) return;
-  const Y = toBigInt(s.yen), C = toBigInt(s.cal);
-  const pct = BigInt(Math.round(parseFloat(s.fee_pct) * 1000));
-  const feeOf = x => x * pct / 100000n;
-
-  const buyRaw = document.getElementById('cal-buy-amt').value.trim();
-  const buyEl = document.getElementById('cal-buy-preview');
-  const k = parseJpNumber(buyRaw);
-  if (!buyRaw) { buyEl.textContent = ''; buyEl.className = 'num-preview'; }
-  else if (k === null || BigInt(k) < 1n) { buyEl.textContent = '⚠ 買うCalは1以上で入力してください'; buyEl.className = 'num-preview bad'; }
-  else {
-    const q = calCostFor(s, BigInt(k));
-    if (!q) { buyEl.textContent = '⚠ 市場にある量を超えています'; buyEl.className = 'num-preview bad'; }
-    else {
-      buyEl.textContent = '必要な円: ' + fmt(q.p) + ' 円（手数料 ' + fmt(q.fee) + ' 円）→ 受取: ' + fmt(q.out) + ' Cal';
-      buyEl.className = 'num-preview';
-    }
-  }
-
-  const sellRaw = document.getElementById('cal-sell-amt').value.trim();
-  const sellEl = document.getElementById('cal-sell-preview');
-  const cal = parseJpNumber(sellRaw);
-  if (!sellRaw) { sellEl.textContent = ''; sellEl.className = 'num-preview'; }
-  else if (cal === null || BigInt(cal) < 1n) { sellEl.textContent = '⚠ 売るCalは1以上で入力してください'; sellEl.className = 'num-preview bad'; }
-  else {
-    const kk = BigInt(cal), gross = Y * kk / (C + kk), fee = feeOf(gross);
-    sellEl.textContent = '受取: ' + fmt(gross - fee) + ' 円（手数料 ' + fmt(fee) + ' 円）';
-    sellEl.className = 'num-preview';
-  }
-}
-
-async function doCalBuy() {
-  const raw = document.getElementById('cal-buy-amt').value.trim();
-  const k = parseJpNumber(raw);
-  if (!raw || k === null || BigInt(k) < 1n) return setCalMsg('買うCalの形式が正しくありません（1以上）', false);
-  setCalMsg('購入中…', true);
-  const { data, error } = await db.rpc('buy_cal_amount', { p_cal: k });
-  if (error) return setCalMsg(calErrText(error.message), false);
-  setCalMsg('購入しました: ' + fmt(data.cal) + ' Cal（支払い ' + fmt(data.paid) + ' 円、手数料 ' + fmt(data.fee) + ' 円）', true);
-  document.getElementById('cal-buy-amt').value = '';
-  await Promise.all([loadUserData(), loadCal()]);
-}
-
-async function doCalSell() {
-  const raw = document.getElementById('cal-sell-amt').value.trim();
-  const cal = parseJpNumber(raw);
-  if (!raw || cal === null || BigInt(cal) < 1n) return setCalMsg('売るCalの形式が正しくありません（1以上）', false);
-  setCalMsg('売却中…', true);
-  const { data, error } = await db.rpc('sell_cal', { p_cal: cal });
-  if (error) return setCalMsg(calErrText(error.message), false);
-  setCalMsg('売却しました: ' + fmt(data.yen) + ' 円（手数料 ' + fmt(data.fee) + ' 円）', true);
-  document.getElementById('cal-sell-amt').value = '';
-  await Promise.all([loadUserData(), loadCal()]);
-}
-
-// ── 市場の増減グラフ ──────────────────────────────
-let calRange = 1440;
-
-function setCalRange(min) {
-  calRange = min;
-  document.querySelectorAll('.range-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.min) === min));
-  loadCalChart();
-}
-
-// 開始時点からの変化率（%）。価格は整数文字列
-function calPctSeries(pts) {
-  const p0 = BigInt(pts[0].p);
-  return pts.map(q => {
-    const r = Number(BigInt(q.p) * 1000000n / p0) / 1000000;
-    return { t: q.t, pct: (r - 1) * 100, p: q.p };
-  });
-}
-
-async function loadCalChart() {
-  const { data, error } = await db.rpc('get_cal_history', { p_minutes: calRange });
-  if (error || !Array.isArray(data)) return;
-  drawCalChart(data);
-}
-
-function drawCalChart(raw) {
-  const box = document.getElementById('cal-chart');
-  const info = document.getElementById('cal-chart-info');
-  if (raw.length < 2) {
-    box.textContent = 'まだデータが集まっていません（毎分記録されます）';
-    info.textContent = '';
-    return;
-  }
-  const s = calPctSeries(raw);
-  const W = 640, H = 220, L = 56, R = 14, T = 14, B = 28;
-  const t0 = s[0].t, t1 = s[s.length - 1].t;
-  let yMin = Math.min(0, ...s.map(q => q.pct)), yMax = Math.max(0, ...s.map(q => q.pct));
-  if (yMax - yMin < 1) { yMax += 1; yMin -= 1; }
-  const X = t => L + (t - t0) / Math.max(1, t1 - t0) * (W - L - R);
-  const Y = v => T + (yMax - v) / (yMax - yMin) * (H - T - B);
-  const path = s.map((q, i) => (i ? 'L' : 'M') + X(q.t).toFixed(1) + ' ' + Y(q.pct).toFixed(1)).join(' ');
-  const last = s[s.length - 1];
-  const color = last.pct >= 0 ? '#30c060' : '#e03050';
-  const fmtT = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-  let g = '';
-  [yMax, 0, yMin].filter((v, i, a) => a.indexOf(v) === i).forEach(v => {
-    g += `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="${v === 0 ? '#6868a0' : '#2a2a4a'}" stroke-dasharray="${v === 0 ? '' : '3 3'}"/>`
-       + `<text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" fill="#6868a0" font-size="11">${v.toFixed(1)}%</text>`;
-  });
-  g += `<text x="${L}" y="${H - 8}" fill="#6868a0" font-size="11">${fmtT(t0)}</text>`
-     + `<text x="${W - R}" y="${H - 8}" text-anchor="end" fill="#6868a0" font-size="11">${fmtT(t1)}</text>`;
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${g}<path d="${path}" fill="none" stroke="${color}" stroke-width="1.8"/></svg>`;
-
-  let hi = s[0], lo = s[0];
-  s.forEach(q => { if (BigInt(q.p) > BigInt(hi.p)) hi = q; if (BigInt(q.p) < BigInt(lo.p)) lo = q; });
-  info.textContent = '現在: ' + fmt(last.p) + ' 円/Cal（開始時点から ' + last.pct.toFixed(2) + '%）　'
-    + '期間の最高: ' + fmt(hi.p) + ' 円　最安: ' + fmt(lo.p) + ' 円';
 }
 
 // ── 損益 ──────────────────────────────────────────────
