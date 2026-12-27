@@ -1008,7 +1008,7 @@ async function loadCal() {
   calState = data;
   document.getElementById('cal-price').textContent = fmt(data.price) + ' 円';
   document.getElementById('cal-my').textContent = fmt(data.my_cal) + ' Cal';
-  document.getElementById('cal-value').textContent = '（' + fmt(BigInt(data.my_cal) * BigInt(data.price)) + ' 円相当）';
+  document.getElementById('cal-value').textContent = '（' + fmt(toBigInt(data.my_cal) * toBigInt(data.price)) + ' 円相当）';
   document.getElementById('cal-fee').textContent = data.fee_pct + '%';
   updateCalPreview();
   loadCalChart();
@@ -1032,7 +1032,7 @@ function calErrText(msg) {
 
 // Cal数 k を買うのに必要な支払い額（SQLの buy_cal_amount と同じ計算、手数料は0.1%刻み）
 function calCostFor(s, k) {
-  const Y = BigInt(s.yen), C = BigInt(s.cal);
+  const Y = toBigInt(s.yen), C = toBigInt(s.cal);
   const pct = BigInt(Math.round(parseFloat(s.fee_pct) * 1000));
   if (k <= 0n || k >= C) return null;
   const feeOf = x => x * pct / 100000n;
@@ -1049,7 +1049,7 @@ function calCostFor(s, k) {
 function updateCalPreview() {
   const s = calState;
   if (!s) return;
-  const Y = BigInt(s.yen), C = BigInt(s.cal);
+  const Y = toBigInt(s.yen), C = toBigInt(s.cal);
   const pct = BigInt(Math.round(parseFloat(s.fee_pct) * 1000));
   const feeOf = x => x * pct / 100000n;
 
