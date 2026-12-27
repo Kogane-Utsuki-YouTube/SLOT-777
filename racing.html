@@ -699,21 +699,39 @@ async function doRaceBet() {
   await loadRace();
 }
 
-// 馬の位置（速さが一定ではない）。raw(t) は単調増加（A<1 のため）。
-// 速さ = 1 − A·cos(ωt+φ) は 1−A〜1+A の間で変わる（早くなったり遅くなったり）
+// 馬の位置: 一定の速度（基本速度）に、加速（加算分）を重ねる。加算分は時間とともに減っていく。
+// 速さ = 基本速度 × (1 + Σ 加速_k × e^(−(t−s_k)/τ))  （加速は正なので、速さは基本速度より下がらない）
+// 着順: 基本速度を着順ごとに変え、ゴール時刻 T を 17.0〜19.4秒 にする（早い着順ほど早くゴール）
 function makeHorseProfile(rank) {
-  const A = 0.5 + Math.random() * 0.3;              // 速さの揺れ（0.5〜0.8）
-  const w = 2 * Math.PI / (1.5 + Math.random() * 2.5); // 揺れの周期（1.5〜4秒）
-  const phi = Math.random() * 2 * Math.PI;
-  const T = 7.5 + 0.3 * (rank - 1);                  // ゴール時刻（着順が早いほど早い）
-  const raw = t => t + (A / w) * (Math.sin(phi) - Math.sin(w * t + phi));
-  const norm = raw(T);
-  // 0〜1 の進み具合（ゴールで1）
-  const progress = t => Math.min(1, Math.max(0, raw(Math.min(t, T)) / norm));
+  const T = 17.0 + 0.4 * (rank - 1);
+  const surges = [];
+  const n = 3 + Math.floor(Math.random() * 3);             // 加速の回数 3〜5
+  for (let k = 0; k < n; k++) {
+    surges.push({
+      s: Math.random() * T,                                 // 加速を始める時刻
+      a: 0.5 + Math.random() * 1.0,                         // 加算の大きさ（基本速度の 0.5〜1.5 倍）
+      tau: 1.0 + Math.random() * 1.0,                       // 減っていく速さ（1〜2秒で元に戻る）
+    });
+  }
+  const speed = t => {
+    let v = 1;
+    for (const g of surges) if (t >= g.s) v += g.a * Math.exp(-(t - g.s) / g.tau);
+    return v;
+  };
+  // 距離を数値積分（dt = 0.01秒）。ゴール（T）で1になるように正規化
+  const dt = 0.01, steps = Math.ceil(T / dt) + 1, D = new Float64Array(steps + 1);
+  for (let i = 0; i < steps; i++) D[i + 1] = D[i] + speed((i + 0.5) * dt) * dt;
+  const norm = D[Math.round(T / dt)];
+  const progress = t => {
+    if (t >= T) return 1;
+    const x = Math.max(0, t) / dt, i = Math.floor(x), f = x - i;
+    const d = D[i] + (D[i + 1] - D[i]) * f;
+    return Math.min(1, Math.max(0, d / norm));
+  };
   return { T, progress };
 }
 
-// ── レース演出（10秒）: 着順はサーバーの結果どおり、速さは一定ではない ──
+// ── レース演出（20秒）: 着順はサーバーの結果どおり、一定の速さに加速が重なる ──
 let raceAnim = null;
 let lastResultId = null;
 
@@ -755,7 +773,7 @@ function startRaceAnim(res) {
   const start = performance.now();
   function frame(now) {
     if (state.cancelled) return;
-    const t = Math.min((now - start) / 1000, 10);
+    const t = Math.min((now - start) / 1000, 20);
     runners.forEach(r => {
       const pr = r.prof.progress(t);
       r.horse.style.left = 'calc(' + (pr * 94).toFixed(2) + '% )';
@@ -764,7 +782,7 @@ function startRaceAnim(res) {
         r.rank.textContent = r.rankNo + '着';
       }
     });
-    if (t < 10) {
+    if (t < 20) {
       state.raf = requestAnimationFrame(frame);
     } else {
       text.textContent = res.result.map((hid, i) => (i + 1) + '着 ' + hid + '番').join(' / ');
